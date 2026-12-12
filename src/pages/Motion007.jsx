@@ -179,7 +179,6 @@ const MONTAGE_LEN = 3.38
 // The camera's own sound, placed by ear just into the tilt
 const MONTAGE_SFX_LEAD = 0.156
 const MONTAGE_PACE = 4.4
-const OUTRO_LEN = 2.5
 const OUTRO_DELAY = 0.12 // empty beat between the cut and the outro easing in
 
 /* Spring taken verbatim from the Figma frame's keyframe tracks (node 1373:525).
@@ -196,7 +195,15 @@ const figmaSpring = (x, damp = 1) => {
 }
 const SPRING_DUR = 1.38
 // When the header mark and footer slide in from off-frame
-const CHROME_AT = 0.25
+/* A held frame before anything moves. The reel loops, and landing on a still
+   empty canvas for a beat is what separates one pass from the next — without
+   it the swarm flies back in on the frame the outro finishes clearing.
+
+   Scene 1 is the only scene that sees it: the build is sampled at `t` minus
+   this, so every cursor, box and cue inside the plan slides along with it,
+   and the scenes after it follow from scene 1's length. */
+const LEAD_IN = 0.5
+const CHROME_AT = LEAD_IN + 0.25
 // The footer cards travel furthest, so the file's full bounce reads as a kick
 // on them — 1.3 roughly halves the overshoot to ~4.7%.
 const FOOTER_DAMP = 1.3
@@ -214,6 +221,25 @@ const springLand = (damp = 1) => firstLand((u) => figmaSpring(u, damp))
 /* The chrome's three pieces arrive within ~20ms of each other and read as one
    gesture, so the entrance sound takes the earliest of them. */
 const CHROME_POP_AT = CHROME_AT + Math.min(springLand(), springLand(FOOTER_DAMP)) * SPRING_DUR
+
+/* The frame clears before the loop wraps: the outro card, the header mark and
+   both footer cards leave together, back out the way each came in, on the
+   same curve and the same 1.38s.
+
+   At the spring's own rate, so a piece takes the same ~0.31s to leave that it
+   took to arrive. The scene does not wait out the remaining 1.07s of settle,
+   though: that part of an arrival is the piece bouncing into place, and on a
+   departure it happens off-frame, where it is just empty canvas before the
+   loop wraps. So the scene ends a beat after the last piece clears.
+
+   EXIT_TAIL has a ceiling. The spring overshoots past off-frame and comes
+   back, and past about 0.45s it dips far enough to put a piece back in shot —
+   so the tail stays well under that. */
+const EXIT_LAND = Math.max(springLand(), springLand(FOOTER_DAMP)) * SPRING_DUR
+const EXIT_TAIL = 0.25 // empty beat before the loop wraps
+const OUTRO_HOLD = 1.1 // how long the card sits at rest before it leaves
+const EXIT_AT = OUTRO_DELAY + SPRING_DUR + OUTRO_HOLD // into scene 4
+const OUTRO_LEN = EXIT_AT + EXIT_LAND + EXIT_TAIL
 
 /* Scene 1 hands over the moment the last cursor clears the frame — just enough
    of a gap to read as a beat, not a wait. */
@@ -399,7 +425,7 @@ const Motion007 = () => {
 
   // Scene 1 is as long as the build needs; the rest keep fixed durations
   const SCENES = useMemo(() => {
-    const swarmEnd = plan ? plan.duration + HIFI_GAP : 9
+    const swarmEnd = plan ? LEAD_IN + plan.duration + HIFI_GAP : 9
     // Scene 1 is as long as the build needs; the rest are fixed durations.
     // HIFI_LEN covers the reveal (~1.9s) plus however long the finished UI
     // should sit at rest before the camera starts moving.
@@ -471,14 +497,19 @@ const Motion007 = () => {
     return () => window.removeEventListener('keydown', onKey)
   }, [seek, SCENES])
 
-  /* ---------------- sample the build at t ---------------- */
+  /* ---------------- sample the build at t ----------------
+     The plan's own clock starts where the held frame ends, so everything
+     inside it is read at `buildT`. It goes negative during the lead-in, which
+     the samplers already handle as "nothing has happened yet". */
+  const buildT = t - LEAD_IN
+
   const revealedKey = useMemo(() => {
     if (!plan) return ''
     return Object.entries(plan.elements)
-      .filter(([, el]) => t >= el.styledAt)
+      .filter(([, el]) => buildT >= el.styledAt)
       .map(([k]) => k)
       .join(',')
-  }, [plan, t])
+  }, [plan, buildT])
   const revealed = useMemo(() => new Set(revealedKey ? revealedKey.split(',') : []), [revealedKey])
 
   /* Characters typed so far, per text layer, plus who still has a live caret.
@@ -488,7 +519,7 @@ const Motion007 = () => {
     ? Object.entries(plan.elements)
       .filter(([, el]) => el.kind === 'text')
       .map(([k, el]) => {
-        const s = sampleText(el, t)
+        const s = sampleText(el, buildT)
         return `${k}:${s.n}:${s.typing ? 1 : 0}`
       })
       .join('|')
@@ -506,7 +537,7 @@ const Motion007 = () => {
   }, [typedSig])
 
   const swarmEnd = SCENES[0].to
-  const cursors = plan && t < swarmEnd ? plan.crew.map((c) => sampleCursor(c, t)) : null
+  const cursors = plan && t < swarmEnd ? plan.crew.map((c) => sampleCursor(c, buildT)) : null
 
   /* Reveal beats. Each one starts where the last finished, so the device grows,
      swaps, then springs down to rest. */
@@ -531,11 +562,14 @@ const Motion007 = () => {
     playing,
     muted,
     until: swarmEnd,
+    planAt: LEAD_IN,
     enabled: !exporting,
-    popAt: [CHROME_POP_AT, settleAt + SETTLE_LAND],
-    outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
+    chromeAt: CHROME_POP_AT,
+    chromeOutAt: SCENES[3].from + EXIT_AT,
+    hifiAt: settleAt + SETTLE_LAND,
     chimeAt: revealAt + GROW_CHIME_LEAD,
     montageAt: SCENES[2].from + MONTAGE_SFX_LEAD,
+    outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
   })
 
   const devScale = settle > 0
@@ -554,11 +588,22 @@ const Motion007 = () => {
   /* Chrome slides in near the top of the reel; the outro springs in after the
      cut. Both run the Figma spring, and both stay driven by t so the whole
      thing still scrubs. The design animates the outro pieces together rather
-     than staggered, so that is what this does. */
+     than staggered, so that is what this does.
+
+     At the end of the reel the same three pieces leave, and every one of them
+     reads its position from the same `enter` value it arrived on — 1 at home,
+     0 off-frame. So the exit is that value walked back to 0 on the spring,
+     and no component needs to know an exit exists. */
+  const exitAt = SCENES[3].from + EXIT_AT
+  const exitU = clamp01((t - exitAt) / SPRING_DUR)
+  const leaving = t >= exitAt
+
   const chromeU = clamp01((t - CHROME_AT) / SPRING_DUR)
-  const chromeEnter = figmaSpring(chromeU)
-  const footerEnter = figmaSpring(chromeU, FOOTER_DAMP)
-  const outroEnter = figmaSpring(clamp01((t - (SCENES[3].from + OUTRO_DELAY)) / SPRING_DUR))
+  const chromeEnter = leaving ? 1 - figmaSpring(exitU) : figmaSpring(chromeU)
+  const footerEnter = leaving ? 1 - figmaSpring(exitU, FOOTER_DAMP) : figmaSpring(chromeU, FOOTER_DAMP)
+  const outroEnter = leaving
+    ? 1 - figmaSpring(exitU)
+    : figmaSpring(clamp01((t - (SCENES[3].from + OUTRO_DELAY)) / SPRING_DUR))
 
   /* Export renders off the same clock the preview uses: pause, step every
      1/60s, rasterise, encode. See components/motion/exportMp4.js. */
@@ -691,7 +736,7 @@ const Motion007 = () => {
         )}
         {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
         {plan && t < swarmEnd && (
-          <SwarmOverlay elements={plan.elements} t={t} width={STAGE_W} height={STAGE_H} />
+          <SwarmOverlay elements={plan.elements} t={buildT} width={STAGE_W} height={STAGE_H} />
         )}
 
         {/* Swarm cursors — stage layer, so they keep their real size */}

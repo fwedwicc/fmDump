@@ -12,7 +12,8 @@
      click   every cursor mouse-down (plan.crew[].presses)
      commit  every element's fill landing (el.styledAt) — "the block is done"
      accent  the five alt-dragged duplicates, and the frame the build finishes
-     pop     a beat landing — the reel chrome arriving, the hi-fi reveal
+     chrome  the header mark and both footer cards arriving, and leaving
+     pop     the device snapping down into the hi-fi
      exit    one per cursor, on the frame the swarm leaves
      outro   the follow card springing in, with `typing` as a bed under it
      chime   the handover: build finished, device starting to grow
@@ -39,12 +40,14 @@ import outroUrl from '../../assets/motion/sfx/outro.mp3'
 import typingUrl from '../../assets/motion/sfx/typing.mp3'
 import chimeUrl from '../../assets/motion/sfx/chime.mp3'
 import montageUrl from '../../assets/motion/sfx/montage.mp3'
+import chromeUrl from '../../assets/motion/sfx/chrome.mp3'
 
 const SOURCES = {
   click: clickUrl,
   commit: commitUrl,
   accent: accentUrl,
   pop: popUrl,
+  chrome: chromeUrl,
   exit: exitUrl,
   outro: outroUrl,
   typing: typingUrl,
@@ -64,6 +67,7 @@ const BUS_GAIN = {
   commit: 0.5,
   accent: 0.62,
   pop: 0.6,
+  chrome: 0.6,
   exit: 0.5,
   outro: OUTRO_GAIN,
   typing: OUTRO_GAIN * TYPING_TRIM,
@@ -102,17 +106,18 @@ const JITTER_ALLOWANCE = 0.05
 const STAGE_W = 1080
 const MAX_PAN = 0.55
 
-/* Six of the samples open on silence — 47ms on the pop, 32ms on the exit,
-   63ms on the outro hit, 81ms on the typing bed, 27ms on the chime, 33ms on
-   the montage — which would land each of them that far behind the frame it
-   belongs to. Only that silence is skipped: the sample then runs to the end
-   of the buffer like every other one. Cutting a tail by level is what clips
-   the ring off the end of a sound, so nothing here ever sets a play length.
+/* Every beat sample opens on silence — 151ms on the chrome, 81ms on the
+   typing bed, 63ms on the outro hit, 47ms on the pop, 33ms on the montage,
+   32ms on the exit, 27ms on the chime — which would land each of them that
+   far behind the frame it belongs to. Only that silence is skipped: the
+   sample then runs to the end of the buffer like every other one. Cutting a
+   tail by level is what clips the ring off the end of a sound, so nothing
+   here ever sets a play length.
 
    Lead-in only, and not on the three build samples: those were signed off
    sounding exactly as they come off disk, and skipping their 20-50ms would
    pull them that much earlier against the picture. */
-const HEAD_TRIMMED = new Set(['pop', 'exit', 'outro', 'typing', 'chime', 'montage'])
+const HEAD_TRIMMED = new Set(['pop', 'chrome', 'exit', 'outro', 'typing', 'chime', 'montage'])
 const SILENCE_GATE = 0.02 // of the buffer's peak
 const PRE_ROLL = 0.002 // kept in front of the attack, so nothing is clipped
 
@@ -145,26 +150,33 @@ const sizeTone = (rect) => {
 
 /* Compiles plan -> sorted cues. `until` is where scene 1 ends: the swarm's
    exit flight is part of the plan but lands after the cut, and a cursor
-   parking off-frame should not click over the hi-fi reveal. */
-export function buildSwarmCues(plan, until = Infinity) {
+   parking off-frame should not click over the hi-fi reveal.
+
+   The plan's clock starts at 0; the reel's starts a held frame earlier, so
+   `offset` carries every cue from one into the other. Both `until` and the
+   returned times are in reel seconds. */
+export function buildSwarmCues(plan, until = Infinity, offset = 0) {
   if (!plan) return []
   const cues = []
 
   plan.crew.forEach((c, ci) => {
-    for (const at of c.presses) {
+    for (const raw of c.presses) {
+      const at = raw + offset
       if (at >= until) continue
-      // Where that cursor was when it pressed — the pan follows the swarm
-      const seg = c.segs.find((s) => at >= s.t0 && at <= s.t1) || c.segs[0]
+      // Where that cursor was when it pressed — the pan follows the swarm.
+      // Segment times are the plan's, so this looks up on the raw press.
+      const seg = c.segs.find((s) => raw >= s.t0 && raw <= s.t1) || c.segs[0]
       cues.push({ t: at, bus: 'click', gain: 1, pan: panAt(seg ? seg.to.x : STAGE_W / 2), spread: 0.06, ci })
     }
   })
 
   for (const el of Object.values(plan.elements)) {
-    if (el.styledAt >= until) continue
+    const at = el.styledAt + offset
+    if (at >= until) continue
     const r = el.rect
     const tone = sizeTone(r)
     cues.push({
-      t: el.styledAt,
+      t: at,
       bus: 'commit',
       gain: tone.gain,
       rate: tone.rate,
@@ -174,13 +186,13 @@ export function buildSwarmCues(plan, until = Infinity) {
     // The alt-dragged copies get the third sample under their commit — five
     // in the whole build, so it marks the repeated rows without wearing out
     if (el.kind === 'dup') {
-      cues.push({ t: el.styledAt, bus: 'accent', gain: 0.42, rate: 1.06, pan: panAt(r.x + r.w / 2), spread: 0.03 })
+      cues.push({ t: at, bus: 'accent', gain: 0.42, rate: 1.06, pan: panAt(r.x + r.w / 2), spread: 0.03 })
     }
   }
 
   // Last block lands: one centred accent on the finished wireframe
-  if (plan.buildEnd < until) {
-    cues.push({ t: plan.buildEnd, bus: 'accent', gain: 1, rate: 0.96, pan: 0, spread: 0 })
+  if (plan.buildEnd + offset < until) {
+    cues.push({ t: plan.buildEnd + offset, bus: 'accent', gain: 1, rate: 0.96, pan: 0, spread: 0 })
   }
 
   /* The swarm leaves together — same frame, same travel time, five different
@@ -190,29 +202,21 @@ export function buildSwarmCues(plan, until = Infinity) {
      corner each cursor is heading for, and a little detune on top. */
   const exits = plan.crew
     .map((c) => c.segs[c.segs.length - 1])
-    .filter((seg) => seg && seg.kind === 'move' && seg.t0 < until)
+    .filter((seg) => seg && seg.kind === 'move' && seg.t0 + offset < until)
   const spreadOver = Math.max(1, Math.sqrt(exits.length))
   for (const seg of exits) {
-    cues.push({ t: seg.t0, bus: 'exit', gain: 1 / spreadOver, pan: panAt(seg.to.x), spread: 0.05 })
+    cues.push({ t: seg.t0 + offset, bus: 'exit', gain: 1 / spreadOver, pan: panAt(seg.to.x), spread: 0.05 })
   }
 
   return cues
 }
 
-/* Beats that are not part of the build — the reel chrome arriving, the device
-   snapping down into the hi-fi — get the pop. Their times come from the page,
-   which owns those springs.
+/* A single centred one-shot on a named bus, for a beat the page times.
 
-   One pop per beat, however many pieces move in it: the chrome's mark and two
-   footer cards land within ~20ms of each other and read as a single gesture,
-   so they are passed in as one time. Played straight, centred, no detune. */
-export function buildPopCues(times = []) {
-  return times
-    .filter((t) => t != null)
-    .map((t) => ({ t, bus: 'pop', gain: 1, rate: 1, pan: 0, spread: 0 }))
-}
-
-/* A single centred one-shot on a named bus, for a beat the page times. */
+   The beats outside the build each get one of these, however many pieces move
+   in them: the chrome's mark and two footer cards land within ~20ms of each
+   other and read as a single gesture, so they are one cue, not three. Played
+   straight, centred, no detune. */
 export function buildBeatCue(bus, at) {
   if (at == null) return []
   return [{ t: at, bus, gain: 1, rate: 1, pan: 0, spread: 0 }]
@@ -364,8 +368,11 @@ export function useSwarmAudio({
   playing,
   muted,
   until = Infinity,
+  planAt = 0,
   enabled = true,
-  popAt = null,
+  chromeAt = null,
+  chromeOutAt = null,
+  hifiAt = null,
   outroAt = null,
   chimeAt = null,
   montageAt = null,
@@ -375,18 +382,18 @@ export function useSwarmAudio({
   const idxRef = useRef(0)
   const wallRef = useRef(0)
 
-  // Signed rather than passed by identity: `popAt` is rebuilt every render
-  const popSig = popAt ? popAt.map((v) => (v == null ? '-' : v.toFixed(4))).join('|') : ''
   const cues = useMemo(
     () => finalize([
-      ...buildSwarmCues(plan, until),
-      ...buildPopCues(popAt),
-      ...buildOutroCues(outroAt),
+      ...buildSwarmCues(plan, until, planAt),
+      ...buildBeatCue('chrome', chromeAt),
+      ...buildBeatCue('pop', hifiAt),
       ...buildBeatCue('chime', chimeAt),
       ...buildBeatCue('montage', montageAt),
+      ...buildOutroCues(outroAt),
+      // The frame clears on the sample it arrived on
+      ...buildBeatCue('chrome', chromeOutAt),
     ]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, until, popSig, outroAt, chimeAt, montageAt],
+    [plan, until, planAt, chromeAt, chromeOutAt, hifiAt, chimeAt, montageAt, outroAt],
   )
 
   // Built on the first arm() rather than on mount, so no context exists until
