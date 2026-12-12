@@ -176,6 +176,8 @@ const HIFI_LEN = 3
    without re-timing the tilt — shortening the scene alone would compress the
    whole curve and speed the camera up. The slow tail is simply cut short. */
 const MONTAGE_LEN = 3.38
+// The camera's own sound, placed by ear just into the tilt
+const MONTAGE_SFX_LEAD = 0.156
 const MONTAGE_PACE = 4.4
 const OUTRO_LEN = 2.5
 const OUTRO_DELAY = 0.12 // empty beat between the cut and the outro easing in
@@ -533,6 +535,7 @@ const Motion007 = () => {
     popAt: [CHROME_POP_AT, settleAt + SETTLE_LAND],
     outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
     chimeAt: revealAt + GROW_CHIME_LEAD,
+    montageAt: SCENES[2].from + MONTAGE_SFX_LEAD,
   })
 
   const devScale = settle > 0

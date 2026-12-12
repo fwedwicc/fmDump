@@ -16,6 +16,7 @@
      exit    one per cursor, on the frame the swarm leaves
      outro   the follow card springing in, with `typing` as a bed under it
      chime   the handover: build finished, device starting to grow
+     montage the camera starting its tilt
 
    Two things keep ~90 cues over ~11s from turning into a rattle. Each cue is
    detuned and panned from the thing that caused it — a cursor's x position on
@@ -37,6 +38,7 @@ import exitUrl from '../../assets/motion/sfx/exit.mp3'
 import outroUrl from '../../assets/motion/sfx/outro.mp3'
 import typingUrl from '../../assets/motion/sfx/typing.mp3'
 import chimeUrl from '../../assets/motion/sfx/chime.mp3'
+import montageUrl from '../../assets/motion/sfx/montage.mp3'
 
 const SOURCES = {
   click: clickUrl,
@@ -47,6 +49,7 @@ const SOURCES = {
   outro: outroUrl,
   typing: typingUrl,
   chime: chimeUrl,
+  montage: montageUrl,
 }
 
 // Per-bus trim, before the master. The click fires most often, so it sits
@@ -65,6 +68,7 @@ const BUS_GAIN = {
   outro: OUTRO_GAIN,
   typing: OUTRO_GAIN * TYPING_TRIM,
   chime: 0.55,
+  montage: 0.55,
 }
 const MASTER_GAIN = 0.85
 
@@ -74,27 +78,41 @@ const MASTER_GAIN = 0.85
 const COLLAPSE = 0.045
 const COLLAPSE_BY_BUS = { exit: 0 }
 const collapseFor = (bus) => COLLAPSE_BY_BUS[bus] ?? COLLAPSE
-// A cue older than this when the frame lands is dropped rather than fired
-// late — matters at 0.25x, where one frame can span several cues
+/* A build cue older than this when the frame lands is dropped rather than
+   fired late: at 0.25x one frame can span several of them, and a late burst
+   of clicks rattles worse than a missing one.
+
+   Only the build buses are droppable. The one-shots mark a beat you can see,
+   and the frames they sit on are the expensive ones — the montage's first
+   frame, which has to paint three blurred copies of the device, regularly
+   runs past 200ms, which was silently eating the cue that belongs to it. A
+   marker a frame late is right; a missing marker is not. */
 const STALE = 0.2
-// Treat a jump larger than this as a seek or a loop wrap: resync, fire nothing
+const DROPPABLE = new Set(['click', 'commit', 'accent'])
+/* Telling a seek from a slow frame. A jump this large is a seek only if the
+   clock outran the wall clock to get there — the montage's first frame can
+   take a third of a second to paint, and `t` moves with it, which read as a
+   scrub and silently skipped the cue that belongs to that very frame. So the
+   advance is measured against real elapsed time, with headroom for the
+   fastest speed button and for timer jitter. */
 const SEEK_JUMP = 0.25
+const MAX_SPEED = 2
+const JITTER_ALLOWANCE = 0.05
 
 const STAGE_W = 1080
 const MAX_PAN = 0.55
 
-/* Five of the samples open on silence — 47ms on the pop, 32ms on the exit,
-   63ms on the outro hit, 81ms on the typing bed, 27ms on the chime — which
-   would land each of them that far behind the frame it belongs to. Only that
-   silence is skipped: the sample then runs to the end of the buffer like
-   every other one. Cutting
-   a tail by level is what clips the ring off the end of a sound, so nothing
-   here ever sets a play length.
+/* Six of the samples open on silence — 47ms on the pop, 32ms on the exit,
+   63ms on the outro hit, 81ms on the typing bed, 27ms on the chime, 33ms on
+   the montage — which would land each of them that far behind the frame it
+   belongs to. Only that silence is skipped: the sample then runs to the end
+   of the buffer like every other one. Cutting a tail by level is what clips
+   the ring off the end of a sound, so nothing here ever sets a play length.
 
    Lead-in only, and not on the three build samples: those were signed off
    sounding exactly as they come off disk, and skipping their 20-50ms would
    pull them that much earlier against the picture. */
-const HEAD_TRIMMED = new Set(['pop', 'exit', 'outro', 'typing', 'chime'])
+const HEAD_TRIMMED = new Set(['pop', 'exit', 'outro', 'typing', 'chime', 'montage'])
 const SILENCE_GATE = 0.02 // of the buffer's peak
 const PRE_ROLL = 0.002 // kept in front of the attack, so nothing is clipped
 
@@ -350,10 +368,12 @@ export function useSwarmAudio({
   popAt = null,
   outroAt = null,
   chimeAt = null,
+  montageAt = null,
 }) {
   const playerRef = useRef(null)
   const prevRef = useRef(0)
   const idxRef = useRef(0)
+  const wallRef = useRef(0)
 
   // Signed rather than passed by identity: `popAt` is rebuilt every render
   const popSig = popAt ? popAt.map((v) => (v == null ? '-' : v.toFixed(4))).join('|') : ''
@@ -363,9 +383,10 @@ export function useSwarmAudio({
       ...buildPopCues(popAt),
       ...buildOutroCues(outroAt),
       ...buildBeatCue('chime', chimeAt),
+      ...buildBeatCue('montage', montageAt),
     ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, until, popSig, outroAt, chimeAt],
+    [plan, until, popSig, outroAt, chimeAt, montageAt],
   )
 
   // Built on the first arm() rather than on mount, so no context exists until
@@ -394,6 +415,9 @@ export function useSwarmAudio({
   useEffect(() => {
     const prev = prevRef.current
     prevRef.current = t
+    const now = performance.now()
+    const wall = (now - wallRef.current) / 1000
+    wallRef.current = now
 
     const player = playerRef.current
     if (!player || !enabled || !playing || muted || !cues.length) {
@@ -406,7 +430,8 @@ export function useSwarmAudio({
 
     // A loop wrap or a scrub: cut what is still ringing from where the
     // playhead used to be, then re-point at it without firing
-    if (t < prev || t - prev > SEEK_JUMP) {
+    const outran = t - prev > wall * MAX_SPEED + JITTER_ALLOWANCE
+    if (t < prev || (t - prev > SEEK_JUMP && outran)) {
       player.stopAll()
       idxRef.current = cues.findIndex((c) => c.t > t)
       if (idxRef.current < 0) idxRef.current = cues.length
@@ -415,11 +440,14 @@ export function useSwarmAudio({
 
     let i = idxRef.current
     while (i < cues.length && cues[i].t <= t) {
-      if (t - cues[i].t <= STALE) player.fire(cues[i])
+      if (!DROPPABLE.has(cues[i].bus) || t - cues[i].t <= STALE) player.fire(cues[i])
       i++
     }
     idxRef.current = i
   }, [t, playing, muted, cues, enabled])
+
+  // Dev handle for placing a cue by ear: window.__swarmCues lists every hit
+  if (import.meta.env.DEV) window.__swarmCues = cues
 
   return { arm, cueCount: cues.length }
 }
