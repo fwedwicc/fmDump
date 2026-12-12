@@ -57,13 +57,17 @@ const HIFI_SCALE = 1.72
 const CURSOR_COLOR = '#101012'
 const CURSOR_LABEL = 'fwedwicc'
 
-// Parking spots off-frame: the swarm flies in from here and leaves the same
-// way. One per cursor — the crew size is however many spots are listed.
+/* Parking spots off-frame: the swarm flies in from here and leaves the same
+   way. One per cursor — the crew size is however many spots are listed.
+
+   The name tag hangs 26px to the RIGHT of the cursor tip and is ~128px wide,
+   so a left-hand spot has to clear roughly -155 or the tag's trailing edge
+   stays poking into frame after the cursor has gone. */
 const HOME = [
-  [-140, 320],
+  [-240, 320],
   [1230, 560],
   [1210, 1760],
-  [-160, 1520],
+  [-250, 1520],
   [540, -140],
 ]
 

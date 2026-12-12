@@ -101,12 +101,19 @@ const SwarmCursor = ({ x, y, press = 0, shape = 'arrow', color = '#101012', labe
       >
         {cursorPaths(shape, color)}
       </motion.svg>
+      {/* Label is the Figma frame's cursor-container (node 1385:815), verbatim:
+          47px tall, 18px side padding, 16px radius, neutral/800 on a tight
+          16px shadow, Inter Medium 20px. Its fill is fixed rather than
+          following the cursor colour, which is how the design has it. */}
       {label && (
         <div
-          style={{ background: color }}
-          className='absolute left-[26px] top-[30px] px-2.5 py-[5px] rounded-[7px] shadow-md shadow-black/15'
+          className='absolute left-[26px] top-[30px] flex h-[47px] items-center overflow-clip px-[18px] py-[22px] rounded-[16px]'
+          style={{ background: '#262626', boxShadow: '0px 9px 16px 0px #00000029' }}
         >
-          <span className='text-white text-[15px] font-semibold leading-none tracking-tight whitespace-nowrap'>
+          <span
+            className='text-box-trim shrink-0 text-[20px] font-medium leading-[normal] not-italic whitespace-nowrap'
+            style={{ fontFamily: 'Inter, sans-serif', color: '#fafafa' }}
+          >
             {label}
           </span>
         </div>
