@@ -8,7 +8,12 @@ import ArrowUpRight from '../../assets/motion/arrow-up-right.svg'
 
    In the design all three pieces animate together on one spring — avatar and
    button scale up from 0.8, the heading block also drops in from y -34.5 —
-   so there is deliberately no stagger here. */
+   so there is deliberately no stagger here.
+
+   The button label forces `font-optical-sizing: none`. Google Fonts serves Inter
+   as a variable font with an opsz axis, so at 34px the browser pulls opsz 32 and
+   the label measures 315px against the file's 339 — the pill then comes out 24px
+   narrow. Pinning opsz to its 14 default restores the design's width. */
 
 const OUTRO_FROM = { scale: 0.8, headingY: -34.5 }
 
@@ -20,7 +25,7 @@ const Outro = ({ enter = 1 }) => {
   return (
     <div className='absolute inset-0 z-[80]'>
       <div
-        className='absolute flex flex-col items-center gap-[58px]'
+        className='absolute flex flex-col items-center gap-[56px]'
         style={{ left: 265, top: 678, width: 549 }}
       >
         <div
@@ -42,20 +47,20 @@ const Outro = ({ enter = 1 }) => {
           />
         </div>
 
-        <div className='flex w-full flex-col items-center gap-[60px] shrink-0'>
+        <div className='flex w-full flex-col items-center gap-[56px] shrink-0'>
           <div
-            className='flex flex-col items-center gap-[30px] shrink-0 whitespace-nowrap leading-[normal] not-italic'
+            className='flex flex-col items-center gap-[32px] shrink-0 whitespace-nowrap leading-[normal] not-italic'
             style={{ opacity, transform: `translateY(${headingY}px) scale(${scale})` }}
           >
             <p
-              className='text-box-trim shrink-0 text-[64px]'
+              className='text-box-trim shrink-0 text-[64px] leading-[normal]'
               style={{ fontFamily: 'Poppins, sans-serif', fontWeight: 600, color: '#171717', letterSpacing: '-1.28px' }}
             >
               Follow for more!
             </p>
             <p
-              className='text-box-trim shrink-0 text-center text-[34px]'
-              style={{ fontFamily: 'Poppins, sans-serif', fontWeight: 500, color: '#262626', letterSpacing: '-0.68px' }}
+              className='text-box-trim shrink-0 text-center text-[34px] leading-[normal]'
+              style={{ fontFamily: 'Poppins, sans-serif', fontWeight: 600, color: '#262626', letterSpacing: '-0.68px' }}
             >
               Visit fmDump:
             </p>
@@ -71,8 +76,8 @@ const Outro = ({ enter = 1 }) => {
             }}
           >
             <p
-              className='text-box-trim shrink-0 text-[34px] font-medium leading-[normal] not-italic whitespace-nowrap'
-              style={{ fontFamily: 'Inter, sans-serif', color: '#fafafa' }}
+              className='text-box-trim shrink-0 text-[34px] font-normal leading-[normal] not-italic whitespace-nowrap'
+              style={{ fontFamily: 'Inter, sans-serif', color: '#fafafa', fontOpticalSizing: 'none' }}
             >
               dump.fwedwicc.com
             </p>

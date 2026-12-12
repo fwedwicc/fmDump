@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX } from "react-icons/tb"
+import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX, TbVolume, TbVolumeOff } from "react-icons/tb"
 import Lofi007 from '../components/motion/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
 import SwarmOverlay from '../components/motion/SwarmOverlay'
 import FrameChrome from '../components/motion/FrameChrome'
 import Outro from '../components/motion/Outro'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
+import { useSwarmAudio } from '../components/motion/swarmAudio'
 import { UI007 } from '../components/dumps/007'
 import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
 
@@ -39,9 +40,23 @@ const GRID_R = 2.1
 // Nudges the whole dot pattern right, so the first column is not flush to the
 // frame edge. Vertical stays on 0.
 const GRID_OFFSET_X = 12
-/* Keeps the montage blur to the left and right edges and fades it toward the
-   middle, so the centre of frame stays sharp. */
-const SIDE_MASK = 'linear-gradient(to right, #000 0%, transparent 28%, transparent 72%, #000 100%)'
+/* Progressive side blur for the montage.
+
+   Masking ONE blurred copy only changes its opacity — the blur radius stays
+   flat across the band, so it reads as a fading ghost rather than as blur
+   that strengthens toward the edge. A real gradient needs a stack: each layer
+   is blurrier than the last AND confined closer to the frame edge, drawn
+   mildest first. At the extreme edge the blurriest layer is opaque and wins;
+   moving inward it falls away to reveal the gentler ones, then the sharp
+   original. "reach" is how far toward the centre that layer survives, in %. */
+const SIDE_BLUR = 34 // px, the strength at the extreme edge
+const SIDE_LAYERS = [
+  { blur: 0.3, reach: 38 },
+  { blur: 0.62, reach: 26 },
+  { blur: 1, reach: 15 },
+]
+const sideMask = (reach) =>
+  `linear-gradient(to right, #000 0%, transparent ${reach}%, transparent ${100 - reach}%, #000 100%)`
 const CANVAS_STYLE = {
   backgroundColor: CANVAS_BG,
   backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
@@ -184,6 +199,20 @@ const CHROME_AT = 0.25
 // on them — 1.3 roughly halves the overshoot to ~4.7%.
 const FOOTER_DAMP = 1.3
 
+/* Where an overshooting ease first reaches its target. Both the Figma spring
+   and the settle's easeOutBack cross 1 long before they stop moving, and that
+   crossing — not the end of the duration — is the frame a piece visually
+   lands on. Scanned rather than solved, so either curve can be retuned
+   without re-deriving anything. */
+const firstLand = (ease) => {
+  for (let u = 0; u <= 1; u += 0.002) if (ease(u) >= 1) return u
+  return 1
+}
+const springLand = (damp = 1) => firstLand((u) => figmaSpring(u, damp))
+/* The chrome's three pieces arrive within ~20ms of each other and read as one
+   gesture, so the entrance sound takes the earliest of them. */
+const CHROME_POP_AT = CHROME_AT + Math.min(springLand(), springLand(FOOTER_DAMP)) * SPRING_DUR
+
 /* Scene 1 hands over the moment the last cursor clears the frame — just enough
    of a gap to read as a beat, not a wait. */
 const HIFI_GAP = 0.15
@@ -207,6 +236,11 @@ const BIG_SCALE = 2.0
 const BACK = 2.2
 const easeOutBack = (x) => 1 + (BACK + 1) * Math.pow(x - 1, 3) + BACK * Math.pow(x - 1, 2)
 const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3)
+/* Into the settle, the frame the device first reaches its resting size. The
+   cross-fade has fired just before it (FADE_DELAY), so this one instant is
+   the snap down and the swap to hi-fi together — which is where the reveal's
+   pop goes. */
+const SETTLE_LAND = firstLand(easeOutBack) * SETTLE_DUR
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
@@ -273,6 +307,7 @@ const Motion007 = () => {
   const [clean, setClean] = useState(false)
   const [viewScale, setViewScale] = useState(0.4)
   const [rects, setRects] = useState(null)
+  const [muted, setMuted] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [exportPct, setExportPct] = useState(0)
 
@@ -421,6 +456,7 @@ const Motion007 = () => {
       if (e.code === 'Space') { e.preventDefault(); setPlaying((p) => !p) }
       else if (e.key === 'r') seek(0)
       else if (e.key === 'h') setClean((c) => !c)
+      else if (e.key === 'm') setMuted((m) => !m)
       else if (e.key === 'f') setFit((f) => !f)
       else if (e.key === 'ArrowLeft') { setPlaying(false); seek(tRef.current - (e.shiftKey ? 1 : 0.1)) }
       else if (e.key === 'ArrowRight') { setPlaying(false); seek(tRef.current + (e.shiftKey ? 1 : 0.1)) }
@@ -474,6 +510,26 @@ const Motion007 = () => {
   const grow = easeInOutCubic(clamp01((t - revealAt) / GROW_DUR))
   const settle = clamp01((t - settleAt) / SETTLE_DUR)
   const hifi = easeOutCubic(clamp01((t - (settleAt + FADE_DELAY)) / FADE_DUR))
+
+  /* Sound, driven off the same `t` as the picture — clicks on the cursors, a
+     commit on every block that lands, an accent on the duplicates and on the
+     finished wireframe, one per cursor as the swarm leaves, and the pop on
+     the two beats that land outside the build: the chrome arriving, and the
+     device snapping down into the hi-fi. The outro gets its own pair, a hit
+     and a typing bed, on the frame its spring lands.
+     See components/motion/swarmAudio.js. Silent during an export: that path
+     steps the clock far faster than real time, and the MP4 muxer carries no
+     audio track anyway. */
+  useSwarmAudio({
+    plan,
+    t,
+    playing,
+    muted,
+    until: swarmEnd,
+    enabled: !exporting,
+    popAt: [CHROME_POP_AT, settleAt + SETTLE_LAND],
+    outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
+  })
 
   const devScale = settle > 0
     ? mix(BIG_SCALE, HIFI_SCALE, easeOutBack(settle))
@@ -604,11 +660,27 @@ const Motion007 = () => {
             rasterised off-screen, so the MP4 export would lose the effect
             entirely. Mounted only while the camera is actually moving. */}
         {montage > 0.01 && !outro && (
-          <div className='pointer-events-none absolute inset-0 z-[70]' style={{ opacity: montage, filter: `blur(${18 * montage}px)`, maskImage: SIDE_MASK, WebkitMaskImage: SIDE_MASK }}>
-            <div className='absolute inset-0' style={{ transform: cameraTransform, transformOrigin: 'center center' }}>
-              {cameraContent}
-            </div>
-          </div>
+          <>
+            {SIDE_LAYERS.map((layer) => {
+              const mask = sideMask(layer.reach)
+              return (
+                <div
+                  key={layer.reach}
+                  className='pointer-events-none absolute inset-0 z-[70]'
+                  style={{
+                    opacity: montage,
+                    filter: `blur(${SIDE_BLUR * layer.blur * montage}px)`,
+                    maskImage: mask,
+                    WebkitMaskImage: mask,
+                  }}
+                >
+                  <div className='absolute inset-0' style={{ transform: cameraTransform, transformOrigin: 'center center' }}>
+                    {cameraContent}
+                  </div>
+                </div>
+              )
+            })}
+          </>
         )}
         {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
         {plan && t < swarmEnd && (
@@ -676,6 +748,13 @@ const Motion007 = () => {
           >
             {[0.25, 0.5, 1, 1.5].map((s) => <option key={s} value={s}>{s}x</option>)}
           </select>
+          <button
+            onClick={() => setMuted((m) => !m)}
+            className={`flex-center size-9 rounded-xl cursor-pointer ${muted ? 'border border-zinc-200 text-zinc-400' : 'bg-zinc-900 text-white'}`}
+            title={muted ? 'Unmute swarm sound (M)' : 'Mute swarm sound (M)'}
+          >
+            {muted ? <TbVolumeOff className='size-4' /> : <TbVolume className='size-4' />}
+          </button>
           <button onClick={() => setFit((f) => !f)} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
             {fit ? 'Fit' : '1:1'}
           </button>
@@ -709,7 +788,7 @@ const Motion007 = () => {
       )}
       {!clean && (
         <p className='fixed top-4 left-1/2 -translate-x-1/2 z-[200] text-[11px] text-zinc-500'>
-          {SCENES[sceneIndex]?.name ?? 'Loop'} — space play/pause · ←/→ step · 1-4 scenes · F fit · H clean
+          {SCENES[sceneIndex]?.name ?? 'Loop'} — space play/pause · ←/→ step · 1-4 scenes · F fit · M mute · H clean
         </p>
       )}
     </section>

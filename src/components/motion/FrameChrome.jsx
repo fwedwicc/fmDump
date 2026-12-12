@@ -25,8 +25,8 @@ const CHROME_FROM = { credit: -311, save: 263, mark: -91 }
    and the logo tile sat a pixel down and right. `outline` with a negative
    offset draws the same line, follows the radius, and costs no layout. */
 const CARD = {
-  background: '#ffffff66',
-  outline: '1px solid #f5f5f599',
+  background: '#ffffff80',
+  outline: '1px solid #f5f5f5b3',
   outlineOffset: '-1px',
   boxShadow: '0px 9px 24px 0px #00000005',
 }
