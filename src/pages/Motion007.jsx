@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbBookmarkFilled, TbArrowUpRight } from "react-icons/tb"
 import FMLogo from '/fm-logo.png'
 import Lofi007, { GuideLayer } from '../components/motion/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
+import SwarmOverlay from '../components/motion/SwarmOverlay'
+import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
 import { UI007 } from '../components/dumps/007'
 
 /* ------------------------------------------------------------------
@@ -14,8 +16,11 @@ import { UI007 } from '../components/dumps/007'
      2. HIFI     wireframe cross-fades into the finished UI
      3. MONTAGE  camera tilt with gradual blur on both sides
      4. OUTRO    follow card
-   Everything is derived from `t` (seconds), so the timeline scrubs,
-   loops and pauses frame-accurately for screen capture.
+
+   Scene 1 runs on the swarm engine in components/motion/swarmPlan.js: the
+   wireframe is measured on mount, a build is compiled from those real rects,
+   and every cursor and box is then sampled from `t`. So the whole reel scrubs,
+   pauses and loops frame-accurately for screen capture.
 ------------------------------------------------------------------ */
 
 const STAGE_W = 1080
@@ -39,57 +44,93 @@ const DEV_CY = BAND_TOP + BAND_H / 2
 const LOFI_SCALE = 1.78
 const HIFI_SCALE = 1.72
 
-const SCENES = [
-  { name: 'Swarm rebuild', from: 0, to: 9 },
-  { name: 'Hi-fi reveal', from: 9, to: 14 },
-  { name: 'Montage tilt', from: 14, to: 19.5 },
-  { name: 'Outro', from: 19.5, to: 25.5 },
-]
-const TOTAL = SCENES[SCENES.length - 1].to
-
-const CURSOR_COLORS = ['#E4873C', '#12B76A', '#7B61FF']
+const CURSOR_COLOR = '#101012'
 const CURSOR_LABEL = 'fwedwicc'
 
-// Parking spots just outside the device, used before and after the build
-const HOME = [[-80, -80], [540, -80], [540, 620]]
+// Parking spots off-frame: the swarm flies in from here and leaves the same way
+const HOME = [[-140, 320], [1230, 560], [1210, 1760]]
 
-// Reveal lands this long after the cursor is sent to the spot
-const SETTLE = 0.3
+// Where cursors drift when they have nothing to build
+const IDLE_BOX = { x0: 170, x1: 920, y0: 520, y1: 1460 }
 
-// t: seconds | c: cursor index | p: device-local point | show: wireframe key
-const STEPS = [
-  { t: 0.40, c: 0, p: [224, 266], show: 'frame' },
-  { t: 1.00, c: 1, p: [224, 18], show: 'status' },
-  { t: 1.50, c: 2, p: [418, 70], show: 'topicons' },
-  { t: 1.90, c: 0, p: [34, 70], show: 'logo' },
-  { t: 2.30, c: 1, p: [62, 100], show: 'chipFred' },
-  { t: 2.70, c: 2, p: [152, 100], show: 'chipHeart' },
-  { t: 3.10, c: 0, p: [410, 100], show: 'collapse' },
-  { t: 3.50, c: 1, p: [224, 270], show: 'hero' },
-  { t: 4.20, c: 2, p: [105, 392], show: 'card' },
-  { t: 4.60, c: 0, p: [100, 420], show: 'rowWater' },
-  { t: 4.95, c: 1, p: [100, 445], show: 'rowLight' },
-  { t: 5.30, c: 2, p: [100, 470], show: 'rowTemp' },
-  { t: 5.80, c: 0, p: [330, 468], show: 'navPill' },
-  { t: 6.20, c: 1, p: [224, 516], show: 'navbar' },
-  { t: 6.60, c: 2, p: [224, 300], show: 'seam' },
-  // Last sweep around the edges, then the swarm leaves
-  { t: 7.10, c: 0, p: [10, 10] },
-  { t: 7.30, c: 1, p: [438, 10] },
-  { t: 7.50, c: 2, p: [438, 522] },
-  { t: 8.00, c: 0, p: HOME[0] },
-  { t: 8.15, c: 1, p: HOME[1] },
-  { t: 8.30, c: 2, p: HOME[2] },
+/* Build order — every visible box, icon and label in the wireframe, the way
+   the original gives every snapshotted node its own task. Nothing appears
+   without a cursor having put it there.
+     rect = crosshair-dragged box      text = clicked/dragged, then typed
+     dup  = alt-dragged off a master   line = pen tool
+   `after` keeps a child behind its parent; `from` names the master. */
+const TASKS = [
+  // shell
+  { key: 'foldL', type: 'rect' },
+  { key: 'foldR', type: 'dup', from: 'foldL' },
+  { key: 'shell', type: 'rect' },
+  { key: 'screen', type: 'rect', after: ['shell'] },
+  { key: 'hero', type: 'rect', after: ['screen'] },
+
+  // status bar
+  { key: 'status', type: 'rect', after: ['screen'] },
+  { key: 'time', type: 'text', text: '14:19', after: ['status'] },
+  { key: 'sigWifi', type: 'rect', after: ['status'] },
+  { key: 'sigCell', type: 'rect', after: ['status'] },
+  { key: 'sigBatt', type: 'rect', after: ['status'] },
+
+  // header
+  { key: 'logo', type: 'text', text: 'planto', after: ['screen'] },
+  { key: 'iconBell', type: 'rect', after: ['screen'] },
+  { key: 'iconSettings', type: 'rect', after: ['screen'] },
+
+  // chips
+  { key: 'chipFred', type: 'rect', after: ['screen'] },
+  { key: 'txtFred', type: 'text', text: 'Fred', after: ['chipFred'] },
+  { key: 'iconPencil', type: 'rect', after: ['chipFred'] },
+  { key: 'chipHeart', type: 'rect', after: ['screen'] },
+  { key: 'iconHeart', type: 'rect', after: ['chipHeart'] },
+  { key: 'txt82', type: 'text', text: '82%', after: ['chipHeart'] },
+  { key: 'collapse', type: 'rect', after: ['screen'] },
+  { key: 'iconCollapse', type: 'rect', after: ['collapse'] },
+
+  // condition card
+  { key: 'card', type: 'rect', after: ['screen'] },
+  { key: 'txtCondition', type: 'text', text: 'Condition', after: ['card'] },
+  { key: 'iconChevron', type: 'rect', after: ['card'] },
+  { key: 'rowWater', type: 'rect', after: ['card'] },
+  { key: 'dotWater', type: 'rect', after: ['rowWater'] },
+  { key: 'labWater', type: 'text', text: 'Water', after: ['rowWater'] },
+  { key: 'valWater', type: 'text', text: '90%', after: ['rowWater'] },
+  // repeated siblings: duplicate the master row, then retype its labels
+  { key: 'rowLight', type: 'dup', from: 'rowWater' },
+  { key: 'dotLight', type: 'rect', after: ['rowLight'] },
+  { key: 'labLight', type: 'text', text: 'Light', after: ['rowLight'] },
+  { key: 'valLight', type: 'text', text: '30%', after: ['rowLight'] },
+  { key: 'rowTemp', type: 'dup', from: 'rowWater' },
+  { key: 'dotTemp', type: 'rect', after: ['rowTemp'] },
+  { key: 'labTemp', type: 'text', text: 'Temperture', after: ['rowTemp'] },
+  { key: 'valTemp', type: 'text', text: '24°', after: ['rowTemp'] },
+
+  // nav pill
+  { key: 'navPill', type: 'rect', after: ['screen'] },
+  { key: 'pillHome', type: 'rect', after: ['navPill'] },
+  { key: 'txtHome', type: 'text', text: 'Home', after: ['pillHome'] },
+  { key: 'txtCommunity', type: 'text', text: 'Community', after: ['navPill'] },
+
+  // system bar
+  { key: 'navbar', type: 'rect', after: ['screen'] },
+  { key: 'navGrid', type: 'rect', after: ['navbar'] },
+  { key: 'navMenu', type: 'rect', after: ['navbar'] },
+  { key: 'navSquare', type: 'dup', from: 'navMenu' },
+  { key: 'navBack', type: 'dup', from: 'navMenu' },
+
+  { key: 'seam', type: 'line', after: ['screen'] },
 ]
 
-// Measurement overlays: [key, visible from, visible until]
-const GUIDES = { outer: [0.8, 8.2], top: [1.1, 4.3], content: [3.7, 7.6] }
+const SCENE_NAMES = ['Swarm rebuild', 'Hi-fi reveal', 'Montage tilt', 'Outro']
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
 const mix = (a, b, p) => a + (b - a) * p
 
-// Device-local point -> stage point (cursors live at stage scale, not device scale)
+// Device-local point -> stage point (cursors and tool chrome live at stage
+// scale, so their size does not change with the device)
 const toStage = ([lx, ly], scale) => [
   DEV_CX + (lx - DEV_W / 2) * scale,
   DEV_CY + (ly - DEV_H / 2) * scale,
@@ -102,9 +143,77 @@ const Motion007 = () => {
   const [fit, setFit] = useState(true)
   const [clean, setClean] = useState(false)
   const [viewScale, setViewScale] = useState(0.4)
+  const [rects, setRects] = useState(null)
 
   const tRef = useRef(0)
   const lastRef = useRef(0)
+  const deviceRef = useRef(null)
+
+  /* ---------------- measure the wireframe ----------------
+     Every Part keeps its layout slot while hidden, so the whole build can be
+     measured before a single box is drawn. Results are in stage coordinates. */
+  const measure = useCallback(() => {
+    const dev = deviceRef.current
+    if (!dev) return false
+    const db = dev.getBoundingClientRect()
+    if (!db.width) return false
+    const k = db.width / DEV_W // folds in both the device scale and the fit scale
+
+    const local = {}
+    dev.querySelectorAll('[data-k]').forEach((el) => {
+      const r = el.getBoundingClientRect()
+      const box = { x: (r.left - db.left) / k, y: (r.top - db.top) / k, w: r.width / k, h: r.height / k }
+      const prev = local[el.dataset.k]
+      // One key can cover several nodes (the frame is three) — take the union
+      local[el.dataset.k] = prev
+        ? {
+          x: Math.min(prev.x, box.x),
+          y: Math.min(prev.y, box.y),
+          w: Math.max(prev.x + prev.w, box.x + box.w) - Math.min(prev.x, box.x),
+          h: Math.max(prev.y + prev.h, box.y + box.h) - Math.min(prev.y, box.y),
+        }
+        : box
+    })
+
+    const out = {}
+    for (const [key, b] of Object.entries(local)) {
+      const [sx, sy] = toStage([b.x, b.y], LOFI_SCALE)
+      out[key] = { x: sx, y: sy, w: b.w * LOFI_SCALE, h: b.h * LOFI_SCALE }
+    }
+    setRects(out)
+    return true
+  }, [])
+
+  useLayoutEffect(() => {
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => measure()) })
+    // Re-measure once webfonts have settled, in case metrics moved
+    const late = setTimeout(measure, 600)
+    return () => { cancelAnimationFrame(raf); clearTimeout(late) }
+  }, [measure])
+
+  /* ---------------- compile the build ---------------- */
+  const plan = useMemo(() => {
+    if (!rects) return null
+    if (import.meta.env.DEV) {
+      // Anything in one set but not the other is an element that would appear
+      // without a cursor building it, or a task pointing at nothing.
+      const anchors = new Set(Object.keys(rects))
+      const planned = new Set(TASKS.map((t) => t.key))
+      const unbuilt = [...anchors].filter((k) => !planned.has(k))
+      const orphan = [...planned].filter((k) => !anchors.has(k))
+      if (unbuilt.length) console.warn('[swarm] elements with no task:', unbuilt)
+      if (orphan.length) console.warn('[swarm] tasks with no element:', orphan)
+    }
+    return buildSwarmPlan({ rects, tasks: TASKS, home: HOME, idleBox: IDLE_BOX, seed: 11, tempo: 3.2 })
+  }, [rects])
+
+  // Scene 1 is as long as the build needs; the rest keep fixed durations
+  const SCENES = useMemo(() => {
+    const swarmEnd = plan ? plan.duration + 0.8 : 9
+    const bounds = [swarmEnd, swarmEnd + 5, swarmEnd + 10.5, swarmEnd + 16.5]
+    return SCENE_NAMES.map((name, i) => ({ name, from: i === 0 ? 0 : bounds[i - 1], to: bounds[i] }))
+  }, [plan])
+  const TOTAL = SCENES[SCENES.length - 1].to
 
   /* ---------------- clock ---------------- */
   useEffect(() => {
@@ -113,7 +222,9 @@ const Motion007 = () => {
     const tick = (now) => {
       const dt = (now - lastRef.current) / 1000
       lastRef.current = now
-      if (playing) {
+      // Hold at 0 until the wireframe has been measured, or the build would
+      // start against stale geometry
+      if (playing && plan) {
         tRef.current = (tRef.current + dt * speed) % TOTAL
         setT(tRef.current)
       }
@@ -121,13 +232,13 @@ const Motion007 = () => {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed])
+  }, [playing, speed, plan, TOTAL])
 
   const seek = useCallback((v) => {
     const next = Math.max(0, Math.min(TOTAL, v))
     tRef.current = next
     setT(next)
-  }, [])
+  }, [TOTAL])
 
   /* ---------------- stage fit ---------------- */
   useEffect(() => {
@@ -160,35 +271,59 @@ const Motion007 = () => {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [seek])
+  }, [seek, SCENES])
 
-  /* ---------------- derived timeline state ---------------- */
-  const revealedKey = STEPS.filter((s) => s.show && t >= s.t + SETTLE).map((s) => s.show).join(',')
+  /* ---------------- sample the build at t ---------------- */
+  const revealedKey = useMemo(() => {
+    if (!plan) return ''
+    return Object.entries(plan.elements)
+      .filter(([, el]) => t >= el.styledAt)
+      .map(([k]) => k)
+      .join(',')
+  }, [plan, t])
   const revealed = useMemo(() => new Set(revealedKey ? revealedKey.split(',') : []), [revealedKey])
 
-  const hifi = easeInOutCubic(clamp01((t - 9) / 1.0))
-  const montage = easeInOutCubic(clamp01((t - 14) / 5.5))
-  const outro = clamp01((t - 19.5) / 0.9)
+  /* Characters typed so far, per text layer, plus who still has a live caret.
+     Signed as a string first so the wireframe only re-renders when a character
+     actually lands, not on every frame. */
+  const typedSig = plan
+    ? Object.entries(plan.elements)
+      .filter(([, el]) => el.kind === 'text')
+      .map(([k, el]) => {
+        const s = sampleText(el, t)
+        return `${k}:${s.n}:${s.typing ? 1 : 0}`
+      })
+      .join('|')
+    : ''
+
+  const { typed, typing } = useMemo(() => {
+    const chars = {}
+    const live = new Set()
+    for (const part of typedSig ? typedSig.split('|') : []) {
+      const [k, n, blink] = part.split(':')
+      chars[k] = Number(n)
+      if (blink === '1') live.add(k)
+    }
+    return { typed: chars, typing: live }
+  }, [typedSig])
+
+  const swarmEnd = SCENES[0].to
+  const cursors = plan && t < swarmEnd ? plan.crew.map((c) => sampleCursor(c, t)) : null
+
+  const hifi = easeInOutCubic(clamp01((t - SCENES[1].from) / 1.0))
+  const montage = easeInOutCubic(clamp01((t - SCENES[2].from) / (SCENES[2].to - SCENES[2].from)))
+  const outro = clamp01((t - SCENES[3].from) / 0.9)
 
   const devScale = mix(LOFI_SCALE, HIFI_SCALE, hifi)
 
-  const cursorPoints = [0, 1, 2].map((i) => {
-    let p = HOME[i]
-    for (const s of STEPS) {
-      if (s.c !== i || s.t > t) continue
-      p = s.p
-    }
-    return toStage(p, devScale)
-  })
-  const cursorsVisible = t > 0.1 && t < 8.6
-
-  const guideOn = (k) => t >= GUIDES[k][0] && t < GUIDES[k][1]
+  // The Figma measurement beat: once the swarm is done, before the hi-fi cut
+  const measuring = plan && t >= plan.buildEnd && t < swarmEnd
 
   // Camera move for the montage: tilt + push in, with a touch of z-depth
   const cameraTransform = `perspective(2400px) translate3d(${-110 * montage}px, ${-54 * montage}px, 0) rotateX(${5 * montage}deg) rotateY(${9 * montage}deg) rotateZ(${-17 * montage}deg) scale(${mix(1, 1.52, montage)})`
 
   // Outro pieces come in one after another, still driven by t so scrubbing works
-  const outroStep = (i) => clamp01((t - (19.5 + i * 0.13)) / 0.7)
+  const outroStep = (i) => clamp01((t - (SCENES[3].from + i * 0.13)) / 0.7)
 
   const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
 
@@ -219,6 +354,7 @@ const Motion007 = () => {
 
           {/* Device */}
           <div
+            ref={deviceRef}
             className='absolute'
             style={{
               left: DEV_CX - DEV_W / 2,
@@ -231,11 +367,9 @@ const Motion007 = () => {
           >
             {/* lo-fi */}
             <div className='absolute inset-0' style={{ opacity: 1 - hifi }}>
-              <Lofi007 revealed={revealed} />
+              <Lofi007 revealed={revealed} typed={typed} typing={typing} />
               <AnimatePresence>
-                {(guideOn('outer') || guideOn('top') || guideOn('content')) && (
-                  <GuideLayer key='guides' outer={guideOn('outer')} top={guideOn('top')} content={guideOn('content')} />
-                )}
+                {measuring && <GuideLayer key='guides' outer top content />}
               </AnimatePresence>
             </div>
             {/* hi-fi */}
@@ -253,17 +387,25 @@ const Motion007 = () => {
           </div>
         </div>
 
-        {/* Swarm cursors — stage layer, so the name tags keep their real size */}
-        {cursorPoints.map(([x, y], i) => (
-          <SwarmCursor
-            key={i}
-            x={x}
-            y={y}
-            color={CURSOR_COLORS[i]}
-            label={CURSOR_LABEL}
-            visible={cursorsVisible}
-          />
-        ))}
+        {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
+        {plan && t < swarmEnd && (
+          <SwarmOverlay elements={plan.elements} t={t} width={STAGE_W} height={STAGE_H} />
+        )}
+
+        {/* Swarm cursors — stage layer, so they keep their real size */}
+        {cursors &&
+          cursors.map((c, i) => (
+            <SwarmCursor
+              key={i}
+              x={c.x}
+              y={c.y}
+              press={c.press}
+              shape={c.shape}
+              color={CURSOR_COLOR}
+              label={CURSOR_LABEL}
+              visible
+            />
+          ))}
 
         {/* Gradual side blur for the montage */}
         {montage > 0.01 && (
@@ -365,7 +507,7 @@ const Motion007 = () => {
             className='w-[280px] cursor-pointer accent-zinc-900'
           />
           <span className='text-[11px] tabular-nums text-zinc-500 w-20'>
-            {t.toFixed(2)}s / {TOTAL}s
+            {t.toFixed(2)}s / {TOTAL.toFixed(1)}s
           </span>
           <div className='flex items-center gap-1'>
             {SCENES.map((s, i) => (

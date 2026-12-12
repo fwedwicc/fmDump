@@ -161,3 +161,19 @@
   font-weight: auto;
   font-style: normal;
 }
+/* Typing caret for the swarm rebuild on /motion/ui007 */
+.swarm-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: swarm-blink 1s steps(1) infinite;
+}
+
+@keyframes swarm-blink {
+  50% {
+    opacity: 0;
+  }
+}
