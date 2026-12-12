@@ -75,8 +75,10 @@ const Lofi007 = ({ revealed, typed = {}, typing = new Set() }) => {
         </TextPart>
     )
 
+    // No fill on the root — the canvas must show through until a cursor has
+    // actually drawn something. The device body is filled by `shell` instead.
     return (
-        <div className='relative grid grid-cols-2 gap-0.5 w-[448px] h-[532px] rounded-3xl overflow-hidden bg-white'>
+        <div className='relative grid grid-cols-2 gap-0.5 w-[448px] h-[532px] rounded-3xl overflow-hidden'>
             {/* ---------------- device shell ---------------- */}
             <Part k='foldL' revealed={revealed} className='flex justify-start size-full rounded-l-3xl py-0.5 pl-0.5 rounded-r-sm border border-neutral-400'>
                 <div className='h-full border border-neutral-400 rounded-l-[22px] rounded-r-sm w-51.75' />
@@ -85,7 +87,7 @@ const Lofi007 = ({ revealed, typed = {}, typing = new Set() }) => {
                 <div className='h-full border border-neutral-400 rounded-r-[22px] rounded-l-sm w-51.75' />
             </Part>
             <div className='absolute w-full h-full p-1'>
-                <Part k='shell' revealed={revealed} className='size-full border border-neutral-400 rounded-[24px] p-1'>
+                <Part k='shell' revealed={revealed} className='size-full border border-neutral-400 rounded-[24px] p-1 bg-white'>
                     <Part k='screen' revealed={revealed} className='flex flex-col size-full border border-neutral-400 rounded-[16px] overflow-hidden'>
                         <div className='relative w-full h-full flex-1 flex-col'>
                             <Part k='hero' revealed={revealed} className='absolute inset-0 z-40'>

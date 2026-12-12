@@ -26,13 +26,22 @@ import { UI007 } from '../components/dumps/007'
 const STAGE_W = 1080
 const STAGE_H = 1920
 
-// Single ground color for the whole frame — zinc-100, same as the site body
-// background on /view/ui007. Stage, band and outro all share it so there is no
-// seam; give BAND_BG its own value if a two-tone canvas is ever wanted back.
+/* Single ground for the whole frame — zinc-100, same as the site body
+   background on /view/ui007 — dotted like a design canvas. The grid is painted
+   on the stage itself and does not move with the camera: it is the surface the
+   device sits on, not part of the shot. */
 const CANVAS_BG = '#F4F4F5'
-const BAND_BG = CANVAS_BG
+const GRID_DOT = '#D7D7DC'
+const GRID_SIZE = 46
+const GRID_R = 2.1
+const CANVAS_STYLE = {
+  backgroundColor: CANVAS_BG,
+  backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
+  backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+}
 
-// Canvas band the device sits on
+// Vertical band the device is centred in. No longer painted — it matches the
+// ground, so filling it would just mask the grid behind a solid rectangle.
 const BAND_TOP = 400
 const BAND_H = 1190
 
@@ -445,20 +454,15 @@ const Motion007 = () => {
           transform: `scale(${viewScale})`,
           transformOrigin: 'center center',
           position: fit ? 'relative' : 'absolute',
-          background: CANVAS_BG,
+          ...CANVAS_STYLE,
         }}
         className='shrink-0 overflow-hidden'
       >
-        {/* Camera group: canvas band + device move together during the montage */}
+        {/* Camera group: everything that moves during the montage */}
         <div
           className='absolute inset-0'
           style={{ transform: cameraTransform, transformOrigin: 'center center', opacity: 1 - outro }}
         >
-          {/* Canvas band */}
-          <div
-            className='absolute left-0 right-0'
-            style={{ top: BAND_TOP, height: BAND_H, background: BAND_BG }}
-          />
 
           {/* Device */}
           <div
@@ -542,7 +546,7 @@ const Motion007 = () => {
 
         {/* ------------------------ OUTRO ------------------------ */}
         {outro > 0 && (
-          <div className='absolute inset-0 z-[80] flex flex-col items-center justify-center' style={{ background: CANVAS_BG, opacity: outro }}>
+          <div className='absolute inset-0 z-[80] flex flex-col items-center justify-center' style={{ opacity: outro }}>
             <div className='flex flex-col items-center -mt-10'>
               {/* App tile — swap FMLogo for the avatar artwork when exporting */}
               <div
