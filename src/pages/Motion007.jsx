@@ -134,8 +134,14 @@ const SCENE_NAMES = ['Swarm rebuild', 'Hi-fi reveal', 'Montage tilt', 'Outro']
 
 // Lengths of scenes 2-4. Scene 1 sizes itself to however long the build takes.
 const HIFI_LEN = 3
-const MONTAGE_LEN = 5.5
+/* MONTAGE_LEN is where the cut lands; MONTAGE_PACE is the span the tilt's
+   speed profile is scaled over. Keeping them separate means the cut can move
+   without re-timing the tilt — shortening the scene alone would compress the
+   whole curve and speed the camera up. The slow tail is simply cut short. */
+const MONTAGE_LEN = 3.38
+const MONTAGE_PACE = 4.4
 const OUTRO_LEN = 6
+const OUTRO_DELAY = 0.12 // empty beat between the cut and the outro easing in
 
 /* Scene 1 hands over the moment the last cursor clears the frame — just enough
    of a gap to read as a beat, not a wait. */
@@ -164,6 +170,52 @@ const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3)
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
 const mix = (a, b, p) => a + (b - a) * p
+const smoothstep = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+/* Montage pacing. A single ease across the whole tilt gave one undifferentiated
+   drift, so the camera is driven by a SPEED profile instead: a slow open, a
+   push through the middle, then a slow tail. Positions in 0-1 of the scene.
+
+   Written as speed and integrated (rather than as an easing curve) so velocity
+   stays continuous — blending easing curves end to end would visibly stall at
+   each join. The speeds are relative: the table is normalised, so the tilt
+   always finishes exactly at the end of the scene whatever these are set to.
+   Note the total travel is fixed, so a faster middle necessarily costs the
+   ends — that is why the tail is the slowest of the three. */
+const MONTAGE_FAST_FROM = 0.29
+const MONTAGE_FAST_TO = 0.64
+const MONTAGE_SPEED = { open: 0.75, fast: 2.85, tail: 0.5 }
+
+const montageSpeed = (p) => {
+  const v =
+    MONTAGE_SPEED.open +
+    (MONTAGE_SPEED.fast - MONTAGE_SPEED.open) * smoothstep(MONTAGE_FAST_FROM - 0.05, MONTAGE_FAST_FROM + 0.06, p) +
+    (MONTAGE_SPEED.tail - MONTAGE_SPEED.fast) * smoothstep(MONTAGE_FAST_TO - 0.05, MONTAGE_FAST_TO + 0.06, p)
+  // ease away from rest at the start and back toward it at the end
+  return v * smoothstep(0, 0.07, p) * (1 - smoothstep(0.92, 1, p))
+}
+
+const MONTAGE_CURVE = (() => {
+  const N = 256
+  const acc = new Float64Array(N + 1)
+  let sum = 0
+  for (let i = 1; i <= N; i++) {
+    sum += montageSpeed((i - 0.5) / N)
+    acc[i] = sum
+  }
+  for (let i = 0; i <= N; i++) acc[i] /= sum
+  return acc
+})()
+
+const montageEase = (x) => {
+  const N = MONTAGE_CURVE.length - 1
+  const s = clamp01(x) * N
+  const i = Math.min(N - 1, Math.floor(s))
+  return MONTAGE_CURVE[i] + (MONTAGE_CURVE[i + 1] - MONTAGE_CURVE[i]) * (s - i)
+}
 
 // Device-local point -> stage point (cursors and tool chrome live at stage
 // scale, so their size does not change with the device)
@@ -368,15 +420,18 @@ const Motion007 = () => {
     ? mix(BIG_SCALE, HIFI_SCALE, easeOutBack(settle))
     : mix(LOFI_SCALE, BIG_SCALE, grow)
 
-  const montage = easeInOutCubic(clamp01((t - SCENES[2].from) / (SCENES[2].to - SCENES[2].from)))
-  const outro = clamp01((t - SCENES[3].from) / 0.9)
+  const montage = montageEase((t - SCENES[2].from) / MONTAGE_PACE)
+  // The montage cuts out on one frame rather than fading; the outro content
+  // then eases in on its own, so the change of scene reads as a cut.
+  const outro = t >= SCENES[3].from ? 1 : 0
 
 
   // Camera move for the montage: tilt + push in, with a touch of z-depth
   const cameraTransform = `perspective(2400px) translate3d(${-110 * montage}px, ${-54 * montage}px, 0) rotateX(${5 * montage}deg) rotateY(${9 * montage}deg) rotateZ(${-17 * montage}deg) scale(${mix(1, 1.52, montage)})`
 
   // Outro pieces come in one after another, still driven by t so scrubbing works
-  const outroStep = (i) => clamp01((t - (SCENES[3].from + i * 0.13)) / 0.7)
+  // A beat of empty frame after the cut, then the pieces stagger in
+  const outroStep = (i) => clamp01((t - (SCENES[3].from + OUTRO_DELAY + i * 0.13)) / 0.7)
 
   const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
 
@@ -458,7 +513,7 @@ const Motion007 = () => {
           ))}
 
         {/* Gradual side blur for the montage */}
-        {montage > 0.01 && (
+        {montage > 0.01 && !outro && (
           <>
             <div
               className='pointer-events-none absolute top-0 bottom-0 left-0 z-[70]'
