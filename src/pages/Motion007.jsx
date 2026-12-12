@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbBookmarkFilled, TbArrowUpRight } from "react-icons/tb"
-import FMLogo from '/fm-logo.png'
+import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh } from "react-icons/tb"
 import Lofi007 from '../components/motion/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
 import SwarmOverlay from '../components/motion/SwarmOverlay'
+import FrameChrome from '../components/motion/FrameChrome'
+import Outro from '../components/motion/Outro'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
 import { UI007 } from '../components/dumps/007'
 
@@ -149,8 +150,27 @@ const HIFI_LEN = 3
    whole curve and speed the camera up. The slow tail is simply cut short. */
 const MONTAGE_LEN = 3.38
 const MONTAGE_PACE = 4.4
-const OUTRO_LEN = 6
+const OUTRO_LEN = 2.5
 const OUTRO_DELAY = 0.12 // empty beat between the cut and the outro easing in
+
+/* Spring taken verbatim from the Figma frame's keyframe tracks (node 1373:525).
+   Its segment there runs from 31.01% to 99.98% of a 2s loop, i.e. 1.38s.
+
+   `damp` 1 is the file's own curve (9.5% overshoot); higher settles with less
+   bounce. The phase term tracks the decay so the curve always starts at 0 with
+   zero velocity, which is how Figma's own coefficients are related. It
+   overshoots past 1, so anything clamped (opacity) is clamped by the consumer. */
+const figmaSpring = (x, damp = 1) => {
+  const d = 7.4674 * damp
+  const w = 9.9565
+  return 1 - Math.exp(-x * d) * (Math.cos(x * w) + (d / w) * Math.sin(x * w))
+}
+const SPRING_DUR = 1.38
+// When the header mark and footer slide in from off-frame
+const CHROME_AT = 0.25
+// The footer cards travel furthest, so the file's full bounce reads as a kick
+// on them — 1.3 roughly halves the overshoot to ~4.7%.
+const FOOTER_DAMP = 1.3
 
 /* Scene 1 hands over the moment the last cursor clears the frame — just enough
    of a gap to read as a beat, not a wait. */
@@ -438,9 +458,14 @@ const Motion007 = () => {
   // Camera move for the montage: tilt + push in, with a touch of z-depth
   const cameraTransform = `perspective(2400px) translate3d(${-110 * montage}px, ${-54 * montage}px, 0) rotateX(${5 * montage}deg) rotateY(${9 * montage}deg) rotateZ(${-17 * montage}deg) scale(${mix(1, 1.52, montage)})`
 
-  // Outro pieces come in one after another, still driven by t so scrubbing works
-  // A beat of empty frame after the cut, then the pieces stagger in
-  const outroStep = (i) => clamp01((t - (SCENES[3].from + OUTRO_DELAY + i * 0.13)) / 0.7)
+  /* Chrome slides in near the top of the reel; the outro springs in after the
+     cut. Both run the Figma spring, and both stay driven by t so the whole
+     thing still scrubs. The design animates the outro pieces together rather
+     than staggered, so that is what this does. */
+  const chromeU = clamp01((t - CHROME_AT) / SPRING_DUR)
+  const chromeEnter = figmaSpring(chromeU)
+  const footerEnter = figmaSpring(chromeU, FOOTER_DAMP)
+  const outroEnter = figmaSpring(clamp01((t - (SCENES[3].from + OUTRO_DELAY)) / SPRING_DUR))
 
   const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
 
@@ -545,56 +570,10 @@ const Motion007 = () => {
         )}
 
         {/* ------------------------ OUTRO ------------------------ */}
-        {outro > 0 && (
-          <div className='absolute inset-0 z-[80] flex flex-col items-center justify-center' style={{ opacity: outro }}>
-            <div className='flex flex-col items-center -mt-10'>
-              {/* App tile — swap FMLogo for the avatar artwork when exporting */}
-              <div
-                className='flex-center size-[272px] rounded-[68px] bg-[#F6F6F6] shadow-2xl shadow-zinc-400/30'
-                style={{ opacity: outroStep(0), transform: `translateY(${mix(28, 0, outroStep(0))}px) scale(${mix(0.92, 1, outroStep(0))})` }}
-              >
-                <img src={FMLogo} alt='fmDump' className='w-24 h-auto invert' />
-              </div>
-              <div
-                className='mt-14 text-[78px] font-extrabold leading-none tracking-tight text-neutral-900'
-                style={{ opacity: outroStep(1), transform: `translateY(${mix(26, 0, outroStep(1))}px)` }}
-              >
-                Follow for more!
-              </div>
-              <div
-                className='mt-7 text-[36px] leading-none text-neutral-700'
-                style={{ opacity: outroStep(2), transform: `translateY(${mix(26, 0, outroStep(2))}px)` }}
-              >
-                Visit fmDump:
-              </div>
-              <div
-                className='mt-12 flex items-center gap-4 px-12 py-7 rounded-full bg-neutral-900 shadow-xl shadow-neutral-400/40'
-                style={{ opacity: outroStep(3), transform: `translateY(${mix(26, 0, outroStep(3))}px) scale(${mix(0.96, 1, outroStep(3))})` }}
-              >
-                <span className='text-[38px] font-semibold leading-none text-white'>dump.fwedwicc.com</span>
-                <TbArrowUpRight className='size-9 stroke-[2.4px] text-white' />
-              </div>
-            </div>
-          </div>
-        )}
+        {outro > 0 && <Outro enter={outroEnter} />}
 
         {/* ------------------------ FRAME CHROME ------------------------ */}
-        <div className='pointer-events-none absolute inset-0 z-[90]'>
-          <img src={FMLogo} alt='fm' className='absolute left-1/2 -translate-x-1/2 top-[62px] w-[34px] h-auto invert' />
-          <div className='absolute left-[62px] bottom-[62px] flex items-center gap-4 bg-white rounded-[28px] pl-4 pr-9 py-4 shadow-lg shadow-zinc-300/60'>
-            <div className='flex-center size-[52px] rounded-[18px] bg-neutral-900'>
-              <img src={FMLogo} alt='fm' className='w-4 h-auto' />
-            </div>
-            <div className='space-y-1.5'>
-              <p className='text-[21px] font-bold leading-none text-neutral-900'>Frederick Moreno</p>
-              <p className='text-[18px] leading-none text-neutral-500'>fwedwicc.com</p>
-            </div>
-          </div>
-          <div className='absolute right-[62px] bottom-[72px] flex items-center gap-3 bg-white rounded-[22px] px-7 py-5 shadow-lg shadow-zinc-300/60'>
-            <TbBookmarkFilled className='size-6 text-neutral-900' />
-            <p className='text-[20px] leading-none tracking-wide text-neutral-900'>007 - GARDENING UI</p>
-          </div>
-        </div>
+        <FrameChrome enter={chromeEnter} footerEnter={footerEnter} label='007 - GARDENING UI' />
       </div>
 
       {/* ------------------------ EDITOR CONTROLS (not part of the frame) ------------------------ */}
