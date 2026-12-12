@@ -226,6 +226,9 @@ const HIFI_GAP = 0.15
    FADE_DELAY is measured from the start of the settle, not the grow. Holding
    the device still at BIG_SCALE while it faded read as a dead frame, which is
    why the swap now happens mid-shrink. */
+/* The chime that carries the handover — build finished, device starting to
+   grow — placed by ear just into the grow rather than on its first frame. */
+const GROW_CHIME_LEAD = 0.024
 const GROW_DUR = 0.7
 const BIG_HOLD = 0.3 // beat to sit at BIG_SCALE before coming back down
 const SETTLE_DUR = 0.68
@@ -529,6 +532,7 @@ const Motion007 = () => {
     enabled: !exporting,
     popAt: [CHROME_POP_AT, settleAt + SETTLE_LAND],
     outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
+    chimeAt: revealAt + GROW_CHIME_LEAD,
   })
 
   const devScale = settle > 0

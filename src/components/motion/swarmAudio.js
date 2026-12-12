@@ -15,6 +15,7 @@
      pop     a beat landing — the reel chrome arriving, the hi-fi reveal
      exit    one per cursor, on the frame the swarm leaves
      outro   the follow card springing in, with `typing` as a bed under it
+     chime   the handover: build finished, device starting to grow
 
    Two things keep ~90 cues over ~11s from turning into a rattle. Each cue is
    detuned and panned from the thing that caused it — a cursor's x position on
@@ -35,6 +36,7 @@ import popUrl from '../../assets/motion/sfx/pop.mp3'
 import exitUrl from '../../assets/motion/sfx/exit.mp3'
 import outroUrl from '../../assets/motion/sfx/outro.mp3'
 import typingUrl from '../../assets/motion/sfx/typing.mp3'
+import chimeUrl from '../../assets/motion/sfx/chime.mp3'
 
 const SOURCES = {
   click: clickUrl,
@@ -44,6 +46,7 @@ const SOURCES = {
   exit: exitUrl,
   outro: outroUrl,
   typing: typingUrl,
+  chime: chimeUrl,
 }
 
 // Per-bus trim, before the master. The click fires most often, so it sits
@@ -61,6 +64,7 @@ const BUS_GAIN = {
   exit: 0.5,
   outro: OUTRO_GAIN,
   typing: OUTRO_GAIN * TYPING_TRIM,
+  chime: 0.55,
 }
 const MASTER_GAIN = 0.85
 
@@ -79,17 +83,18 @@ const SEEK_JUMP = 0.25
 const STAGE_W = 1080
 const MAX_PAN = 0.55
 
-/* Four of the samples open on silence — 47ms on the pop, 32ms on the exit,
-   63ms on the outro hit, 81ms on the typing bed — which would land each of
-   them that far behind the frame it belongs to. Only that silence is skipped:
-   the sample then runs to the end of the buffer like every other one. Cutting
+/* Five of the samples open on silence — 47ms on the pop, 32ms on the exit,
+   63ms on the outro hit, 81ms on the typing bed, 27ms on the chime — which
+   would land each of them that far behind the frame it belongs to. Only that
+   silence is skipped: the sample then runs to the end of the buffer like
+   every other one. Cutting
    a tail by level is what clips the ring off the end of a sound, so nothing
    here ever sets a play length.
 
    Lead-in only, and not on the three build samples: those were signed off
    sounding exactly as they come off disk, and skipping their 20-50ms would
    pull them that much earlier against the picture. */
-const HEAD_TRIMMED = new Set(['pop', 'exit', 'outro', 'typing'])
+const HEAD_TRIMMED = new Set(['pop', 'exit', 'outro', 'typing', 'chime'])
 const SILENCE_GATE = 0.02 // of the buffer's peak
 const PRE_ROLL = 0.002 // kept in front of the attack, so nothing is clipped
 
@@ -187,6 +192,12 @@ export function buildPopCues(times = []) {
   return times
     .filter((t) => t != null)
     .map((t) => ({ t, bus: 'pop', gain: 1, rate: 1, pan: 0, spread: 0 }))
+}
+
+/* A single centred one-shot on a named bus, for a beat the page times. */
+export function buildBeatCue(bus, at) {
+  if (at == null) return []
+  return [{ t: at, bus, gain: 1, rate: 1, pan: 0, spread: 0 }]
 }
 
 /* The outro springs in as one piece — avatar, heading and button on a single
@@ -338,6 +349,7 @@ export function useSwarmAudio({
   enabled = true,
   popAt = null,
   outroAt = null,
+  chimeAt = null,
 }) {
   const playerRef = useRef(null)
   const prevRef = useRef(0)
@@ -346,9 +358,14 @@ export function useSwarmAudio({
   // Signed rather than passed by identity: `popAt` is rebuilt every render
   const popSig = popAt ? popAt.map((v) => (v == null ? '-' : v.toFixed(4))).join('|') : ''
   const cues = useMemo(
-    () => finalize([...buildSwarmCues(plan, until), ...buildPopCues(popAt), ...buildOutroCues(outroAt)]),
+    () => finalize([
+      ...buildSwarmCues(plan, until),
+      ...buildPopCues(popAt),
+      ...buildOutroCues(outroAt),
+      ...buildBeatCue('chime', chimeAt),
+    ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, until, popSig, outroAt],
+    [plan, until, popSig, outroAt, chimeAt],
   )
 
   // Built on the first arm() rather than on mount, so no context exists until
