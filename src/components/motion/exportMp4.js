@@ -12,6 +12,12 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer'
 
    Screen or tab recording cannot do this: a 1920px-tall stage does not fit
    on screen at 1:1, so a capture is always downscaled and tied to real time.
+
+   The sound comes in the same way. The reel's cues are a list of times, so
+   the whole track is rendered offline in one pass (see swarmAudio.js) and
+   encoded as a second track, rather than being captured while the preview
+   plays — which could not work anyway, since the export steps the clock far
+   faster than real time.
 ------------------------------------------------------------------ */
 
 const FPS = 60
@@ -20,17 +26,82 @@ const HEIGHT = 1920
 const BITRATE = 24_000_000 // ~24 Mbps, visually lossless for flat UI at 1080p
 const KEYFRAME_EVERY = 2 * FPS
 
+const AUDIO_CODEC = 'mp4a.40.2' // AAC-LC, the only thing every player agrees on
+const AUDIO_BITRATE = 192_000
+const AUDIO_CHUNK = 1024 // frames per AudioData handed to the encoder
+
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 
-export async function exportMp4({ node, duration, seek, onProgress, signal }) {
+/* Whether this browser can encode the track as AAC, asked before the muxer
+   is built: a muxer told to expect an audio track and then given no chunks
+   writes a broken file, so the track has to be declared or not from the
+   start. A silent export is much better than no export, so an unsupported
+   encoder is reported, not thrown. */
+async function aacConfigFor(buffer) {
+  if (!buffer || typeof AudioEncoder === 'undefined') return null
+  const config = {
+    codec: AUDIO_CODEC,
+    sampleRate: buffer.sampleRate,
+    numberOfChannels: buffer.numberOfChannels,
+    bitrate: AUDIO_BITRATE,
+  }
+  const support = await AudioEncoder.isConfigSupported(config).catch(() => null)
+  return support?.supported ? config : null
+}
+
+/* Feeds a rendered AudioBuffer through the AAC encoder into the muxer, never
+   past the end of the video — a track that outruns the picture leaves the
+   file playing on a frozen last frame. */
+async function encodeAudio(buffer, config, muxer, duration, signal) {
+  const { sampleRate, numberOfChannels: channels } = buffer
+  const length = Math.min(buffer.length, Math.round(duration * sampleRate))
+  let failure = null
+  const encoder = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (e) => { failure = e },
+  })
+  encoder.configure(config)
+
+  try {
+    // Planar: every channel's samples for this slice, laid end to end
+    const planar = new Float32Array(AUDIO_CHUNK * channels)
+    for (let off = 0; off < length; off += AUDIO_CHUNK) {
+      if (signal?.aborted) throw new Error('Export cancelled')
+      const n = Math.min(AUDIO_CHUNK, length - off)
+      const data = n === AUDIO_CHUNK ? planar : new Float32Array(n * channels)
+      for (let c = 0; c < channels; c++) {
+        buffer.copyFromChannel(data.subarray(c * n, (c + 1) * n), c, off)
+      }
+      const audio = new AudioData({
+        format: 'f32-planar',
+        sampleRate,
+        numberOfFrames: n,
+        numberOfChannels: channels,
+        timestamp: Math.round((off / sampleRate) * 1e6),
+        data,
+      })
+      encoder.encode(audio)
+      audio.close()
+      if (failure) throw failure
+    }
+    await encoder.flush()
+    if (failure) throw failure
+  } finally {
+    if (encoder.state !== 'closed') encoder.close()
+  }
+}
+
+export async function exportMp4({ node, duration, seek, onProgress, signal, audio = null }) {
   if (typeof VideoEncoder === 'undefined') {
     throw new Error('This browser has no WebCodecs VideoEncoder — use Chrome 94+.')
   }
   const total = Math.round(duration * FPS)
+  const aac = await aacConfigFor(audio)
 
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
     video: { codec: 'avc', width: WIDTH, height: HEIGHT },
+    ...(aac ? { audio: { codec: 'aac', sampleRate: aac.sampleRate, numberOfChannels: aac.numberOfChannels } } : {}),
     fastStart: 'in-memory', // moov atom up front, so it scrubs immediately
   })
 
@@ -92,8 +163,11 @@ export async function exportMp4({ node, duration, seek, onProgress, signal }) {
 
     await encoder.flush()
     if (encodeError) throw encodeError
+
+    if (aac) await encodeAudio(audio, aac, muxer, duration, signal)
+
     muxer.finalize()
-    return new Blob([muxer.target.buffer], { type: 'video/mp4' })
+    return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), hasAudio: !!aac }
   } finally {
     destroyContext(ctx)
     if (encoder.state !== 'closed') encoder.close()

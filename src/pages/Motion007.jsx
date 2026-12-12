@@ -8,7 +8,7 @@ import SwarmOverlay from '../components/motion/SwarmOverlay'
 import FrameChrome from '../components/motion/FrameChrome'
 import Outro from '../components/motion/Outro'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
-import { useSwarmAudio } from '../components/motion/swarmAudio'
+import { useSwarmAudio, renderCueTrack } from '../components/motion/swarmAudio'
 import { UI007 } from '../components/dumps/007'
 import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
 
@@ -556,7 +556,7 @@ const Motion007 = () => {
      See components/motion/swarmAudio.js. Silent during an export: that path
      steps the clock far faster than real time, and the MP4 muxer carries no
      audio track anyway. */
-  useSwarmAudio({
+  const { cues } = useSwarmAudio({
     plan,
     t,
     playing,
@@ -616,14 +616,22 @@ const Motion007 = () => {
     abortRef.current = controller
     const resumeAt = tRef.current
     try {
-      const blob = await exportMp4({
+      /* The sound is rendered in one offline pass off the same cue list the
+         preview plays, so the MP4 carries the mix that was tuned here rather
+         than a recording of it. */
+      const audio = await renderCueTrack(cues, TOTAL)
+      const { blob, hasAudio } = await exportMp4({
         node: stageRef.current,
         duration: TOTAL,
         seek,
         signal: controller.signal,
         onProgress: setExportPct,
+        audio,
       })
       downloadBlob(blob, 'fmdump-007-reel-1080x1920-60fps.mp4')
+      if (!hasAudio) {
+        console.warn('[export] no AAC encoder in this browser — the MP4 is silent')
+      }
     } catch (err) {
       if (!controller.signal.aborted) {
         console.error('[export]', err)
@@ -635,7 +643,7 @@ const Motion007 = () => {
       setExportPct(0)
       seek(resumeAt)
     }
-  }, [plan, exporting, TOTAL, seek])
+  }, [plan, exporting, TOTAL, seek, cues])
 
   const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
 

@@ -280,12 +280,12 @@ const skipLeadIn = (buf) => {
   return { buffer: buf, offset: Math.max(0, head / buf.sampleRate - PRE_ROLL) }
 }
 
-/* One AudioContext for the page, built lazily so nothing is created for a
-   visitor who never reaches the reel. */
-function createPlayer() {
-  const Ctx = window.AudioContext || window.webkitAudioContext
-  if (!Ctx) return null
-  const ctx = new Ctx()
+/* The graph, built the same way for the live player and for the offline
+   render that goes into the MP4 — same chain, same clips, same per-cue nodes.
+   Anything that differs between the two would make the exported audio a
+   different mix from the one that was signed off in the preview. */
+
+const buildChain = (ctx) => {
   const master = ctx.createGain()
   master.gain.value = MASTER_GAIN
 
@@ -300,14 +300,74 @@ function createPlayer() {
   limiter.attack.value = 0.002
   limiter.release.value = 0.12
   master.connect(limiter).connect(ctx.destination)
+  return master
+}
 
+const loadClips = async (ctx) => {
   const buffers = {}
-  const loading = Object.entries(SOURCES).map(async ([k, url]) => {
+  await Promise.all(Object.entries(SOURCES).map(async ([k, url]) => {
     const res = await fetch(url)
     const buf = await ctx.decodeAudioData(await res.arrayBuffer())
     buffers[k] = HEAD_TRIMMED.has(k) ? skipLeadIn(buf) : whole(buf)
-  })
-  const ready = Promise.all(loading).catch((err) => console.warn('[swarm-audio] decode failed', err))
+  }))
+  return buffers
+}
+
+// One cue, started at `when` on the context's own clock (0 = now, live)
+const scheduleCue = (ctx, master, clip, cue, when) => {
+  const src = ctx.createBufferSource()
+  src.buffer = clip.buffer
+  src.playbackRate.value = cue.rate ?? 1
+  const g = ctx.createGain()
+  g.gain.value = (BUS_GAIN[cue.bus] ?? 0.5) * (cue.gain ?? 1)
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null
+  if (pan) {
+    pan.pan.value = cue.pan ?? 0
+    src.connect(g).connect(pan).connect(master)
+  } else {
+    src.connect(g).connect(master)
+  }
+  src.start(when, clip.offset)
+  return { src, g }
+}
+
+/* Renders the whole cue list to an AudioBuffer in one pass, for muxing into
+   the exported MP4. The reel loops, so the track is exactly `duration` long
+   and whatever is still ringing at the end is cut — the same thing the live
+   player does on a loop wrap — with a short fade so the cut cannot click. */
+export async function renderCueTrack(cues, duration, sampleRate = 48000) {
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext
+  if (!Offline || !cues?.length || !(duration > 0)) return null
+
+  const ctx = new Offline(2, Math.ceil(duration * sampleRate), sampleRate)
+  const master = buildChain(ctx)
+  const clips = await loadClips(ctx)
+
+  for (const cue of cues) {
+    const clip = clips[cue.bus]
+    if (!clip || cue.t >= duration) continue
+    scheduleCue(ctx, master, clip, cue, Math.max(0, cue.t))
+  }
+
+  const fade = Math.min(0.05, duration / 4)
+  master.gain.setValueAtTime(MASTER_GAIN, Math.max(0, duration - fade))
+  master.gain.linearRampToValueAtTime(0, duration)
+
+  return ctx.startRendering()
+}
+
+/* One AudioContext for the page, built lazily so nothing is created for a
+   visitor who never reaches the reel. */
+function createPlayer() {
+  const Ctx = window.AudioContext || window.webkitAudioContext
+  if (!Ctx) return null
+  const ctx = new Ctx()
+  const master = buildChain(ctx)
+
+  let buffers = {}
+  const ready = loadClips(ctx)
+    .then((b) => { buffers = b })
+    .catch((err) => console.warn('[swarm-audio] decode failed', err))
 
   // Voices still sounding, so a loop or a scrub can cut them
   const live = new Set()
@@ -324,22 +384,9 @@ function createPlayer() {
     fire: (cue) => {
       const clip = buffers[cue.bus]
       if (!clip || ctx.state !== 'running') return
-      const src = ctx.createBufferSource()
-      src.buffer = clip.buffer
-      src.playbackRate.value = cue.rate ?? 1
-      const g = ctx.createGain()
-      g.gain.value = (BUS_GAIN[cue.bus] ?? 0.5) * (cue.gain ?? 1)
-      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null
-      if (pan) {
-        pan.pan.value = cue.pan ?? 0
-        src.connect(g).connect(pan).connect(master)
-      } else {
-        src.connect(g).connect(master)
-      }
-      const voice = { src, g }
+      const voice = scheduleCue(ctx, master, clip, cue, 0)
       live.add(voice)
-      src.onended = () => live.delete(voice)
-      src.start(0, clip.offset)
+      voice.src.onended = () => live.delete(voice)
     },
     /* Cut whatever is still ringing. The long samples outlast the beat they
        belong to — the outro's typing bed runs past the end of the reel — and
@@ -456,5 +503,6 @@ export function useSwarmAudio({
   // Dev handle for placing a cue by ear: window.__swarmCues lists every hit
   if (import.meta.env.DEV) window.__swarmCues = cues
 
-  return { arm, cueCount: cues.length }
+  // `cues` is what the export renders offline, so the MP4 carries this mix
+  return { arm, cues, cueCount: cues.length }
 }
