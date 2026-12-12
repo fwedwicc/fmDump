@@ -46,6 +46,12 @@ const PRESS_DECAY = 6 // press fades over ~1/6s, as in the original
 const SMALL_TEXT = 250
 // Per character, before tempo. Tuned so typing stays readable once divided.
 const CHAR_T = 0.11
+/* The whole swarm leaves on one frame and lands on one frame, so the exit uses
+   a fixed duration rather than a distance-derived one — otherwise the cursor
+   nearest its corner parks while the others are still crossing. Both values are
+   pre-tempo: at tempo 2.4 that is a ~0.3s beat and a ~1.1s drift on screen. */
+const EXIT_PAUSE = 0.8
+const EXIT_DUR = 2.7
 
 export const BLUE = '#0D99FF'
 export const RED = '#F24822'
@@ -81,7 +87,9 @@ export function buildSwarmPlan({ rects, tasks, home, idleBox, seed = 11, tempo =
   const move = (c, to, o = {}) => {
     const dist = Math.hypot(to.x - c.x, to.y - c.y)
     if (dist < 0.5) return
-    const dur = travel(dist, o.speed || 1)
+    // `dur` overrides the distance-derived time, for moves that must stay in
+    // step with other cursors
+    const dur = o.dur != null ? o.dur : travel(dist, o.speed || 1)
     // Perpendicular arc. Straight only while dragging a box out.
     const bend = o.bend != null ? o.bend : (rnd() < 0.5 ? -1 : 1) * R(0.04, 0.14) * Math.min(dist, 600)
     c.segs.push({
@@ -103,12 +111,18 @@ export function buildSwarmPlan({ rects, tasks, home, idleBox, seed = 11, tempo =
 
   const press = (c) => c.presses.push(c.t)
 
+  // Fills a gap with idle drift and lands exactly on `dur` — never overshoots,
+  // so cursors waiting on a dependency still line up with each other.
   const wander = (c, dur) => {
     const end = c.t + dur
-    while (c.t < end) {
-      move(c, { x: R(idleBox.x0, idleBox.x1), y: R(idleBox.y0, idleBox.y1) }, { speed: 0.35 })
-      hold(c, R(0.35, 0.9))
+    for (;;) {
+      const to = { x: R(idleBox.x0, idleBox.x1), y: R(idleBox.y0, idleBox.y1) }
+      const d = travel(Math.hypot(to.x - c.x, to.y - c.y), 0.35)
+      if (c.t + d > end) break // no room for another drift
+      move(c, to, { speed: 0.35 })
+      hold(c, Math.min(R(0.35, 0.9), end - c.t))
     }
+    hold(c, end - c.t)
   }
 
   // The cursor that frees up first takes the next task
@@ -208,10 +222,14 @@ export function buildSwarmPlan({ rects, tasks, home, idleBox, seed = 11, tempo =
   const buildEnd = Math.max(...crew.map((c) => c.t))
   for (const c of crew) if (c.t < buildEnd) wander(c, buildEnd - c.t)
 
-  // ...then they leave
+  /* ...then the whole swarm leaves together: same departure frame, same travel
+     time, different corners. A fixed `dur` is what keeps them in step — on
+     distance-derived timing the near ones park while the far ones are still
+     crossing the frame. */
+  const exitAt = Math.max(...crew.map((c) => c.t)) + EXIT_PAUSE
   crew.forEach((c, i) => {
-    hold(c, R(0.15, 0.5))
-    move(c, { x: home[i][0], y: home[i][1] }, { speed: 1.4 })
+    hold(c, exitAt - c.t)
+    move(c, { x: home[i][0], y: home[i][1] }, { dur: EXIT_DUR })
   })
 
   return applyTempo(

@@ -5,9 +5,6 @@ import { PiWifiHighFill, PiCellSignalFullFill } from "react-icons/pi"
 import { MdOutlineWaterDrop } from "react-icons/md"
 import { BiSolidBattery } from "react-icons/bi"
 
-export const GUIDE_ORANGE = '#E4873C'
-export const GUIDE_MAGENTA = '#E736E7'
-
 const POP = { type: 'spring', stiffness: 300, damping: 26, mass: 0.7 }
 const FADE = { duration: 0.22, ease: 'easeOut' }
 
@@ -66,55 +63,6 @@ const TextPart = ({ k, text, typed, typing, revealed, className = '', children }
         </span>
     )
 }
-
-const Crosshair = ({ x, y, color = '#6B6B6B' }) => (
-    <svg width='16' height='16' viewBox='0 0 16 16' className='absolute' style={{ left: x - 8, top: y - 8 }}>
-        <path d='M8 0 V16 M0 8 H16' stroke={color} strokeWidth='1.1' />
-    </svg>
-)
-
-const Badge = ({ x, y, color, children }) => (
-    <motion.div
-        className='absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-[5px] rounded-[7px]'
-        style={{ left: x, top: y, background: color }}
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.9 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-    >
-        <span className='text-white text-[12px] font-semibold leading-none whitespace-nowrap'>{children}</span>
-    </motion.div>
-)
-
-// Measurement / alignment chrome, drawn in the 448x532 device coordinate space.
-export const GuideLayer = ({ outer, top, content }) => (
-    <div className='pointer-events-none absolute inset-0 z-[60]'>
-        {outer && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-                <div className='absolute -inset-[3px] rounded-[26px]' style={{ boxShadow: `0 0 0 1px ${GUIDE_ORANGE}` }} />
-                <Crosshair x={0} y={0} />
-                <Crosshair x={448} y={0} />
-                <Crosshair x={0} y={532} />
-                <Crosshair x={448} y={532} />
-            </motion.div>
-        )}
-        {top && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-                <div className='absolute left-0 right-0' style={{ top: 25, height: 1, background: GUIDE_ORANGE }} />
-                <div className='absolute' style={{ left: 9, top: 5, width: 430, height: 20, boxShadow: `0 0 0 1px ${GUIDE_ORANGE}` }} />
-                <Badge x={224} y={48} color={GUIDE_ORANGE}>429 × 25</Badge>
-            </motion.div>
-        )}
-        {content && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-                <div className='absolute' style={{ left: 9, top: 28, width: 430, height: 473, boxShadow: `0 0 0 1px ${GUIDE_MAGENTA}` }} />
-                <Crosshair x={224} y={265} color={GUIDE_MAGENTA} />
-                <Crosshair x={439} y={501} color={GUIDE_MAGENTA} />
-                <Badge x={224} y={516} color={GUIDE_MAGENTA}>421 × 473</Badge>
-            </motion.div>
-        )}
-    </div>
-)
 
 // Low-fidelity build of UI007, assembled piece by piece by the cursor swarm.
 const Lofi007 = ({ revealed, typed = {}, typing = new Set() }) => {

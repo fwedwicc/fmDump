@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbBookmarkFilled, TbArrowUpRight } from "react-icons/tb"
 import FMLogo from '/fm-logo.png'
-import Lofi007, { GuideLayer } from '../components/motion/Lofi007'
+import Lofi007 from '../components/motion/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
 import SwarmOverlay from '../components/motion/SwarmOverlay'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
@@ -47,8 +47,15 @@ const HIFI_SCALE = 1.72
 const CURSOR_COLOR = '#101012'
 const CURSOR_LABEL = 'fwedwicc'
 
-// Parking spots off-frame: the swarm flies in from here and leaves the same way
-const HOME = [[-140, 320], [1230, 560], [1210, 1760]]
+// Parking spots off-frame: the swarm flies in from here and leaves the same
+// way. One per cursor — the crew size is however many spots are listed.
+const HOME = [
+  [-140, 320],
+  [1230, 560],
+  [1210, 1760],
+  [-160, 1520],
+  [540, -140],
+]
 
 // Where cursors drift when they have nothing to build
 const IDLE_BOX = { x0: 170, x1: 920, y0: 520, y1: 1460 }
@@ -124,6 +131,12 @@ const TASKS = [
 ]
 
 const SCENE_NAMES = ['Swarm rebuild', 'Hi-fi reveal', 'Montage tilt', 'Outro']
+
+/* Scene 1 hands over the moment the last cursor clears the frame — just enough
+   of a gap to read as a beat, not a wait. The cross-fade itself carries the
+   smoothness, so lengthen HIFI_FADE rather than HIFI_GAP if it feels abrupt. */
+const HIFI_GAP = 0.15
+const HIFI_FADE = 1.0
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
@@ -204,12 +217,15 @@ const Motion007 = () => {
       if (unbuilt.length) console.warn('[swarm] elements with no task:', unbuilt)
       if (orphan.length) console.warn('[swarm] tasks with no element:', orphan)
     }
-    return buildSwarmPlan({ rects, tasks: TASKS, home: HOME, idleBox: IDLE_BOX, seed: 11, tempo: 3.2 })
+    // With 5 cursors the work splits further, so the tempo can come back down
+    // to the middle of Swarm's own 2.1-4.5 band — calmer individual moves for
+    // about the same total build length.
+    return buildSwarmPlan({ rects, tasks: TASKS, home: HOME, idleBox: IDLE_BOX, seed: 11, tempo: 2.4 })
   }, [rects])
 
   // Scene 1 is as long as the build needs; the rest keep fixed durations
   const SCENES = useMemo(() => {
-    const swarmEnd = plan ? plan.duration + 0.8 : 9
+    const swarmEnd = plan ? plan.duration + HIFI_GAP : 9
     const bounds = [swarmEnd, swarmEnd + 5, swarmEnd + 10.5, swarmEnd + 16.5]
     return SCENE_NAMES.map((name, i) => ({ name, from: i === 0 ? 0 : bounds[i - 1], to: bounds[i] }))
   }, [plan])
@@ -310,14 +326,12 @@ const Motion007 = () => {
   const swarmEnd = SCENES[0].to
   const cursors = plan && t < swarmEnd ? plan.crew.map((c) => sampleCursor(c, t)) : null
 
-  const hifi = easeInOutCubic(clamp01((t - SCENES[1].from) / 1.0))
+  const hifi = easeInOutCubic(clamp01((t - SCENES[1].from) / HIFI_FADE))
   const montage = easeInOutCubic(clamp01((t - SCENES[2].from) / (SCENES[2].to - SCENES[2].from)))
   const outro = clamp01((t - SCENES[3].from) / 0.9)
 
   const devScale = mix(LOFI_SCALE, HIFI_SCALE, hifi)
 
-  // The Figma measurement beat: once the swarm is done, before the hi-fi cut
-  const measuring = plan && t >= plan.buildEnd && t < swarmEnd
 
   // Camera move for the montage: tilt + push in, with a touch of z-depth
   const cameraTransform = `perspective(2400px) translate3d(${-110 * montage}px, ${-54 * montage}px, 0) rotateX(${5 * montage}deg) rotateY(${9 * montage}deg) rotateZ(${-17 * montage}deg) scale(${mix(1, 1.52, montage)})`
@@ -368,9 +382,6 @@ const Motion007 = () => {
             {/* lo-fi */}
             <div className='absolute inset-0' style={{ opacity: 1 - hifi }}>
               <Lofi007 revealed={revealed} typed={typed} typing={typing} />
-              <AnimatePresence>
-                {measuring && <GuideLayer key='guides' outer top content />}
-              </AnimatePresence>
             </div>
             {/* hi-fi */}
             <div
