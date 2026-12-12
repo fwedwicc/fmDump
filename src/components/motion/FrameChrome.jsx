@@ -19,9 +19,15 @@ const FOOTER_W = 960
 // Off-frame start offsets, straight from the keyframe tracks
 const CHROME_FROM = { credit: -311, save: 263, mark: -91 }
 
+/* Figma's 1px stroke is INSIDE the shape: it paints over the fill and does not
+   change the box. A CSS `border` would add 2px to both axes and shove the 12px
+   padding inward by 1px, so the card measured 76px tall against the file's 74
+   and the logo tile sat a pixel down and right. `outline` with a negative
+   offset draws the same line, follows the radius, and costs no layout. */
 const CARD = {
   background: '#ffffff66',
-  border: '1px solid #f5f5f599',
+  outline: '1px solid #f5f5f599',
+  outlineOffset: '-1px',
   boxShadow: '0px 9px 24px 0px #00000005',
 }
 
@@ -48,7 +54,7 @@ const FrameChrome = ({ enter = 1, footerEnter = enter, label = '007 - GARDENING 
           style={{ ...CARD, transform: `translateX(${at(CHROME_FROM.credit, footerEnter)}px)` }}
         >
           <div
-            className='flex flex-col items-center justify-center overflow-clip p-[12px] rounded-[16px] shrink-0 size-[50px]'
+            className='flex flex-col items-center justify-center overflow-clip p-[12px] rounded-[14px] shrink-0 size-[50px]'
             style={{ background: '#262626', boxShadow: '0px 7px 14px 0px #00000029' }}
           >
             <img src={FmLight} alt='' className='block size-[16px]' />
@@ -70,7 +76,7 @@ const FrameChrome = ({ enter = 1, footerEnter = enter, label = '007 - GARDENING 
         </div>
 
         <div
-          className='flex flex-col items-start p-[12px] rounded-[14px] shrink-0'
+          className='flex flex-col items-start p-[12px] rounded-[16px] shrink-0'
           style={{ ...CARD, transform: `translateX(${at(CHROME_FROM.save, footerEnter)}px)` }}
         >
           <div className='flex items-center gap-[8px] shrink-0'>

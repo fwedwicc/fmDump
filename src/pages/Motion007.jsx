@@ -35,10 +35,14 @@ const CANVAS_BG = '#F4F4F5'
 const GRID_DOT = '#D7D7DC'
 const GRID_SIZE = 46
 const GRID_R = 2.1
+// Nudges the whole dot pattern right, so the first column is not flush to the
+// frame edge. Vertical stays on 0.
+const GRID_OFFSET_X = 10
 const CANVAS_STYLE = {
   backgroundColor: CANVAS_BG,
   backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
   backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
+  backgroundPosition: `${GRID_OFFSET_X}px 0`,
 }
 
 // Vertical band the device is centred in. No longer painted — it matches the

@@ -26,7 +26,10 @@ const Outro = ({ enter = 1 }) => {
         <div
           className='relative shrink-0 size-[270px] rounded-[78px]'
           style={{
-            border: '1px solid #f5f5f5',
+            // Inside stroke, as in the file — a border would inset the artwork
+            // by a pixel on every edge instead of painting over it
+            outline: '1px solid #f5f5f5',
+            outlineOffset: '-1px',
             boxShadow: '0px 20px 36px 0px #00000008',
             opacity,
             transform: `scale(${scale})`,
