@@ -132,11 +132,34 @@ const TASKS = [
 
 const SCENE_NAMES = ['Swarm rebuild', 'Hi-fi reveal', 'Montage tilt', 'Outro']
 
+// Lengths of scenes 2-4. Scene 1 sizes itself to however long the build takes.
+const HIFI_LEN = 3
+const MONTAGE_LEN = 5.5
+const OUTRO_LEN = 6
+
 /* Scene 1 hands over the moment the last cursor clears the frame — just enough
-   of a gap to read as a beat, not a wait. The cross-fade itself carries the
-   smoothness, so lengthen HIFI_FADE rather than HIFI_GAP if it feels abrupt. */
+   of a gap to read as a beat, not a wait. */
 const HIFI_GAP = 0.15
-const HIFI_FADE = 1.0
+
+/* The reveal runs as:
+     1. GROW   the wireframe eases up to BIG_SCALE — slow, fast, slow
+     2. HOLD   it sits there for a beat
+     3. SETTLE it springs back down to its resting size
+     4. FADE   the cross-fade fires inside the settle, so the hi-fi is what
+               you see coming down to default and taking the bounce
+   FADE_DELAY is measured from the start of the settle, not the grow. Holding
+   the device still at BIG_SCALE while it faded read as a dead frame, which is
+   why the swap now happens mid-shrink. */
+const GROW_DUR = 0.7
+const BIG_HOLD = 0.3 // beat to sit at BIG_SCALE before coming back down
+const SETTLE_DUR = 0.68
+const FADE_DELAY = 0.13
+const FADE_DUR = 0.22
+const BIG_SCALE = 2.0
+// Overshoot on the settle. Higher bounces harder; 0 lands flat.
+const BACK = 2.2
+const easeOutBack = (x) => 1 + (BACK + 1) * Math.pow(x - 1, 3) + BACK * Math.pow(x - 1, 2)
+const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3)
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
@@ -226,7 +249,14 @@ const Motion007 = () => {
   // Scene 1 is as long as the build needs; the rest keep fixed durations
   const SCENES = useMemo(() => {
     const swarmEnd = plan ? plan.duration + HIFI_GAP : 9
-    const bounds = [swarmEnd, swarmEnd + 5, swarmEnd + 10.5, swarmEnd + 16.5]
+    // Scene 1 is as long as the build needs; the rest are fixed durations.
+    // HIFI_LEN covers the reveal (~1.9s) plus however long the finished UI
+    // should sit at rest before the camera starts moving.
+    let at = swarmEnd
+    const bounds = [HIFI_LEN, MONTAGE_LEN, OUTRO_LEN].reduce((acc, len) => {
+      at += len
+      return [...acc, at]
+    }, [swarmEnd])
     return SCENE_NAMES.map((name, i) => ({ name, from: i === 0 ? 0 : bounds[i - 1], to: bounds[i] }))
   }, [plan])
   const TOTAL = SCENES[SCENES.length - 1].to
@@ -326,11 +356,20 @@ const Motion007 = () => {
   const swarmEnd = SCENES[0].to
   const cursors = plan && t < swarmEnd ? plan.crew.map((c) => sampleCursor(c, t)) : null
 
-  const hifi = easeInOutCubic(clamp01((t - SCENES[1].from) / HIFI_FADE))
+  /* Reveal beats. Each one starts where the last finished, so the device grows,
+     swaps, then springs down to rest. */
+  const revealAt = SCENES[1].from
+  const settleAt = revealAt + GROW_DUR + BIG_HOLD
+  const grow = easeInOutCubic(clamp01((t - revealAt) / GROW_DUR))
+  const settle = clamp01((t - settleAt) / SETTLE_DUR)
+  const hifi = easeOutCubic(clamp01((t - (settleAt + FADE_DELAY)) / FADE_DUR))
+
+  const devScale = settle > 0
+    ? mix(BIG_SCALE, HIFI_SCALE, easeOutBack(settle))
+    : mix(LOFI_SCALE, BIG_SCALE, grow)
+
   const montage = easeInOutCubic(clamp01((t - SCENES[2].from) / (SCENES[2].to - SCENES[2].from)))
   const outro = clamp01((t - SCENES[3].from) / 0.9)
-
-  const devScale = mix(LOFI_SCALE, HIFI_SCALE, hifi)
 
 
   // Camera move for the montage: tilt + push in, with a touch of z-depth
