@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh } from "react-icons/tb"
+import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX } from "react-icons/tb"
 import Lofi007 from '../components/motion/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
 import SwarmOverlay from '../components/motion/SwarmOverlay'
@@ -9,6 +9,7 @@ import FrameChrome from '../components/motion/FrameChrome'
 import Outro from '../components/motion/Outro'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
 import { UI007 } from '../components/dumps/007'
+import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
 
 /* ------------------------------------------------------------------
    Motion mockup — 007
@@ -37,7 +38,10 @@ const GRID_SIZE = 46
 const GRID_R = 2.1
 // Nudges the whole dot pattern right, so the first column is not flush to the
 // frame edge. Vertical stays on 0.
-const GRID_OFFSET_X = 10
+const GRID_OFFSET_X = 12
+/* Keeps the montage blur to the left and right edges and fades it toward the
+   middle, so the centre of frame stays sharp. */
+const SIDE_MASK = 'linear-gradient(to right, #000 0%, transparent 28%, transparent 72%, #000 100%)'
 const CANVAS_STYLE = {
   backgroundColor: CANVAS_BG,
   backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
@@ -269,10 +273,14 @@ const Motion007 = () => {
   const [clean, setClean] = useState(false)
   const [viewScale, setViewScale] = useState(0.4)
   const [rects, setRects] = useState(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportPct, setExportPct] = useState(0)
 
   const tRef = useRef(0)
   const lastRef = useRef(0)
   const deviceRef = useRef(null)
+  const stageRef = useRef(null)
+  const abortRef = useRef(null)
 
   /* ---------------- measure the wireframe ----------------
      Every Part keeps its layout slot while hidden, so the whole build can be
@@ -305,15 +313,29 @@ const Motion007 = () => {
       const [sx, sy] = toStage([b.x, b.y], LOFI_SCALE)
       out[key] = { x: sx, y: sy, w: b.w * LOFI_SCALE, h: b.h * LOFI_SCALE }
     }
+    /* An empty read means the wireframe was not mounted when this ran.
+       Committing it would compile a build with no tasks at all: the swarm
+       scene would vanish and the reel would collapse to the length of
+       scenes 2-4. Report failure and let the caller retry instead. */
+    if (!Object.keys(out).length) return false
     setRects(out)
     return true
   }, [])
 
   useLayoutEffect(() => {
-    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => measure()) })
-    // Re-measure once webfonts have settled, in case metrics moved
-    const late = setTimeout(measure, 600)
-    return () => { cancelAnimationFrame(raf); clearTimeout(late) }
+    let raf = 0
+    let timer = 0
+    let tries = 0
+    const attempt = () => {
+      if (measure()) {
+        // Re-measure once webfonts have settled, in case metrics moved
+        timer = setTimeout(measure, 600)
+        return
+      }
+      if (tries++ < 40) timer = setTimeout(attempt, 50)
+    }
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(attempt) })
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer) }
   }, [measure])
 
   /* ---------------- compile the build ---------------- */
@@ -359,7 +381,7 @@ const Motion007 = () => {
       lastRef.current = now
       // Hold at 0 until the wireframe has been measured, or the build would
       // start against stale geometry
-      if (playing && plan) {
+      if (playing && plan && !exporting) {
         tRef.current = (tRef.current + dt * speed) % TOTAL
         setT(tRef.current)
       }
@@ -367,7 +389,7 @@ const Motion007 = () => {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed, plan, TOTAL])
+  }, [playing, speed, plan, TOTAL, exporting])
 
   const seek = useCallback((v) => {
     const next = Math.max(0, Math.min(TOTAL, v))
@@ -475,12 +497,88 @@ const Motion007 = () => {
   const footerEnter = figmaSpring(chromeU, FOOTER_DAMP)
   const outroEnter = figmaSpring(clamp01((t - (SCENES[3].from + OUTRO_DELAY)) / SPRING_DUR))
 
+  /* Export renders off the same clock the preview uses: pause, step every
+     1/60s, rasterise, encode. See components/motion/exportMp4.js. */
+  const runExport = useCallback(async () => {
+    if (!plan || exporting) return
+    setPlaying(false)
+    setExporting(true)
+    setExportPct(0)
+    const controller = new AbortController()
+    abortRef.current = controller
+    const resumeAt = tRef.current
+    try {
+      const blob = await exportMp4({
+        node: stageRef.current,
+        duration: TOTAL,
+        seek,
+        signal: controller.signal,
+        onProgress: setExportPct,
+      })
+      downloadBlob(blob, 'fmdump-007-reel-1080x1920-60fps.mp4')
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        console.error('[export]', err)
+        window.alert('Export failed: ' + err.message)
+      }
+    } finally {
+      abortRef.current = null
+      setExporting(false)
+      setExportPct(0)
+      seek(resumeAt)
+    }
+  }, [plan, exporting, TOTAL, seek])
+
   const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
+
+  /* The device and everything that travels with the camera. Held in a variable
+     because the montage's side blur renders a second, blurred copy of it. */
+  const cameraContent = (
+    <div
+      ref={deviceRef}
+      className='absolute'
+      style={{
+        left: DEV_CX - DEV_W / 2,
+        top: DEV_CY - DEV_H / 2,
+        width: DEV_W,
+        height: DEV_H,
+        transform: `scale(${devScale})`,
+        transformOrigin: 'center center',
+      }}
+    >
+      {/* lo-fi. Unmounted once fully covered — it is ~160 nodes, and the MP4
+          export rasterises every node of the tree on every frame, so leaving
+          an invisible subtree mounted costs real minutes over a 20s render.
+          It stays mounted until `rects` exists, though: the measuring pass
+          reads its data-k anchors, and measuring an unmounted tree yields an
+          empty build. */}
+      {(!rects || hifi < 1) && (
+        <div className='absolute inset-0' style={{ opacity: 1 - hifi }}>
+          <Lofi007 revealed={revealed} typed={typed} typing={typing} />
+        </div>
+      )}
+      {/* hi-fi, likewise unmounted until the reveal starts */}
+      {hifi > 0 && (
+        <div
+          className='absolute inset-0'
+          style={{
+            opacity: hifi,
+            filter: `drop-shadow(0 ${mix(6, 40, hifi)}px ${mix(20, 70, hifi)}px rgba(0,0,0,${0.3 * hifi}))`,
+          }}
+        >
+          <div className='w-[448px]'>
+            <UI007 />
+          </div>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <section className='relative h-screen w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
       {/* ------------------------ 1080 x 1920 STAGE ------------------------ */}
       <div
+        ref={stageRef}
         style={{
           width: STAGE_W,
           height: STAGE_H,
@@ -492,43 +590,26 @@ const Motion007 = () => {
         className='shrink-0 overflow-hidden'
       >
         {/* Camera group: everything that moves during the montage */}
-        <div
-          className='absolute inset-0'
-          style={{ transform: cameraTransform, transformOrigin: 'center center', opacity: 1 - outro }}
-        >
-
-          {/* Device */}
+        {!outro && (
           <div
-            ref={deviceRef}
-            className='absolute'
-            style={{
-              left: DEV_CX - DEV_W / 2,
-              top: DEV_CY - DEV_H / 2,
-              width: DEV_W,
-              height: DEV_H,
-              transform: `scale(${devScale})`,
-              transformOrigin: 'center center',
-            }}
+            className='absolute inset-0'
+            style={{ transform: cameraTransform, transformOrigin: 'center center' }}
           >
-            {/* lo-fi */}
-            <div className='absolute inset-0' style={{ opacity: 1 - hifi }}>
-              <Lofi007 revealed={revealed} typed={typed} typing={typing} />
-            </div>
-            {/* hi-fi */}
-            <div
-              className='absolute inset-0'
-              style={{
-                opacity: hifi,
-                filter: `drop-shadow(0 ${mix(6, 40, hifi)}px ${mix(20, 70, hifi)}px rgba(0,0,0,${0.3 * hifi}))`,
-              }}
-            >
-              <div className='w-[448px]'>
-                <UI007 />
-              </div>
+            {cameraContent}
+          </div>
+        )}
+
+        {/* Side blur for the montage. A blurred, edge-masked COPY of the camera
+            group rather than backdrop-filter: backdrop-filter cannot be
+            rasterised off-screen, so the MP4 export would lose the effect
+            entirely. Mounted only while the camera is actually moving. */}
+        {montage > 0.01 && !outro && (
+          <div className='pointer-events-none absolute inset-0 z-[70]' style={{ opacity: montage, filter: `blur(${18 * montage}px)`, maskImage: SIDE_MASK, WebkitMaskImage: SIDE_MASK }}>
+            <div className='absolute inset-0' style={{ transform: cameraTransform, transformOrigin: 'center center' }}>
+              {cameraContent}
             </div>
           </div>
-        </div>
-
+        )}
         {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
         {plan && t < swarmEnd && (
           <SwarmOverlay elements={plan.elements} t={t} width={STAGE_W} height={STAGE_H} />
@@ -548,34 +629,6 @@ const Motion007 = () => {
               visible
             />
           ))}
-
-        {/* Gradual side blur for the montage */}
-        {montage > 0.01 && !outro && (
-          <>
-            <div
-              className='pointer-events-none absolute top-0 bottom-0 left-0 z-[70]'
-              style={{
-                width: 300,
-                opacity: montage,
-                backdropFilter: `blur(${18 * montage}px)`,
-                WebkitBackdropFilter: `blur(${18 * montage}px)`,
-                maskImage: 'linear-gradient(to right, #000 0%, rgba(0,0,0,0.75) 35%, transparent 100%)',
-                WebkitMaskImage: 'linear-gradient(to right, #000 0%, rgba(0,0,0,0.75) 35%, transparent 100%)',
-              }}
-            />
-            <div
-              className='pointer-events-none absolute top-0 bottom-0 right-0 z-[70]'
-              style={{
-                width: 300,
-                opacity: montage,
-                backdropFilter: `blur(${18 * montage}px)`,
-                WebkitBackdropFilter: `blur(${18 * montage}px)`,
-                maskImage: 'linear-gradient(to left, #000 0%, rgba(0,0,0,0.75) 35%, transparent 100%)',
-                WebkitMaskImage: 'linear-gradient(to left, #000 0%, rgba(0,0,0,0.75) 35%, transparent 100%)',
-              }}
-            />
-          </>
-        )}
 
         {/* ------------------------ OUTRO ------------------------ */}
         {outro > 0 && <Outro enter={outroEnter} />}
@@ -629,6 +682,26 @@ const Motion007 = () => {
           <button onClick={() => setClean(true)} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
             Clean (H)
           </button>
+          {exporting ? (
+            <button
+              onClick={() => abortRef.current?.abort()}
+              className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none tabular-nums cursor-pointer'
+              title='Cancel export'
+            >
+              <TbX className='size-3.5' />
+              {Math.round(exportPct * 100)}%
+            </button>
+          ) : (
+            <button
+              onClick={runExport}
+              disabled={!plan}
+              className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none cursor-pointer disabled:opacity-40'
+              title='Render 1080x1920 @ 60fps MP4'
+            >
+              <TbDownload className='size-3.5' />
+              MP4
+            </button>
+          )}
           <Link to='/' className='flex-center size-9 rounded-xl border border-zinc-200'>
             <TbSmartHome className='size-4' />
           </Link>
