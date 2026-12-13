@@ -1,0 +1,26 @@
+/* Styles the reels need that Tailwind has no utility for. Imported by the
+   motion page rather than by the barrel, so it is in the module graph whether
+   or not a reel happens to import its shared components through the barrel. */
+
+/* Typing caret for the swarm rebuild */
+.swarm-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  animation: swarm-blink 1s steps(1) infinite;
+}
+
+@keyframes swarm-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Figma text-box trimming, used by the cursor name tags and the outro */
+.text-box-trim {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}

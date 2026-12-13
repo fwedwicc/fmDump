@@ -1,9 +1,4 @@
-import SwarmCursor from './SwarmCursor'
-import SwarmOverlay from './SwarmOverlay'
-import Lofi007 from './Lofi007'
+import SwarmCursor from './SwarmCursor.jsx'
+import SwarmOverlay from './SwarmOverlay.jsx'
 
-export {
-    SwarmCursor,
-    SwarmOverlay,
-    Lofi007
-}
+export { SwarmCursor, SwarmOverlay }

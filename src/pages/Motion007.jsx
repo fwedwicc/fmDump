@@ -1,16 +1,29 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX, TbVolume, TbVolumeOff } from "react-icons/tb"
-import Lofi007 from '../components/motion/Lofi007'
+import Lofi007 from '../components/motion/007/Lofi007'
 import SwarmCursor from '../components/motion/SwarmCursor'
 import SwarmOverlay from '../components/motion/SwarmOverlay'
 import FrameChrome from '../components/motion/FrameChrome'
 import Outro from '../components/motion/Outro'
+import SideBlur from '../components/motion/SideBlur'
+import MotionControls from '../components/motion/MotionControls'
 import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
+import {
+  clamp01,
+  mix,
+  smoothstep,
+  easeInOutCubic,
+  easeOutCubic,
+  easeOutBackWith,
+  figmaSpring,
+  SPRING_DUR,
+  firstLand,
+  springLand,
+  integrateSpeed,
+} from '../components/motion/easing'
 import { useSwarmAudio, renderCueTrack } from '../components/motion/swarmAudio'
 import { UI007 } from '../components/dumps/007'
 import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
+import '../components/motion/motion.css'
 
 /* ------------------------------------------------------------------
    Motion mockup — 007
@@ -40,23 +53,13 @@ const GRID_R = 2.1
 // Nudges the whole dot pattern right, so the first column is not flush to the
 // frame edge. Vertical stays on 0.
 const GRID_OFFSET_X = 12
-/* Progressive side blur for the montage.
-
-   Masking ONE blurred copy only changes its opacity — the blur radius stays
-   flat across the band, so it reads as a fading ghost rather than as blur
-   that strengthens toward the edge. A real gradient needs a stack: each layer
-   is blurrier than the last AND confined closer to the frame edge, drawn
-   mildest first. At the extreme edge the blurriest layer is opaque and wins;
-   moving inward it falls away to reveal the gentler ones, then the sharp
-   original. "reach" is how far toward the centre that layer survives, in %. */
+// Progressive side blur for the montage. See components/motion/SideBlur.jsx.
 const SIDE_BLUR = 34 // px, the strength at the extreme edge
 const SIDE_LAYERS = [
   { blur: 0.3, reach: 38 },
   { blur: 0.62, reach: 26 },
   { blur: 1, reach: 15 },
 ]
-const sideMask = (reach) =>
-  `linear-gradient(to right, #000 0%, transparent ${reach}%, transparent ${100 - reach}%, #000 100%)`
 const CANVAS_STYLE = {
   backgroundColor: CANVAS_BG,
   backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
@@ -181,19 +184,6 @@ const MONTAGE_SFX_LEAD = 0.156
 const MONTAGE_PACE = 4.4
 const OUTRO_DELAY = 0.12 // empty beat between the cut and the outro easing in
 
-/* Spring taken verbatim from the Figma frame's keyframe tracks (node 1373:525).
-   Its segment there runs from 31.01% to 99.98% of a 2s loop, i.e. 1.38s.
-
-   `damp` 1 is the file's own curve (9.5% overshoot); higher settles with less
-   bounce. The phase term tracks the decay so the curve always starts at 0 with
-   zero velocity, which is how Figma's own coefficients are related. It
-   overshoots past 1, so anything clamped (opacity) is clamped by the consumer. */
-const figmaSpring = (x, damp = 1) => {
-  const d = 7.4674 * damp
-  const w = 9.9565
-  return 1 - Math.exp(-x * d) * (Math.cos(x * w) + (d / w) * Math.sin(x * w))
-}
-const SPRING_DUR = 1.38
 // When the header mark and footer slide in from off-frame
 /* A held frame before anything moves. The reel loops, and landing on a still
    empty canvas for a beat is what separates one pass from the next — without
@@ -208,16 +198,6 @@ const CHROME_AT = LEAD_IN + 0.25
 // on them — 1.3 roughly halves the overshoot to ~4.7%.
 const FOOTER_DAMP = 1.3
 
-/* Where an overshooting ease first reaches its target. Both the Figma spring
-   and the settle's easeOutBack cross 1 long before they stop moving, and that
-   crossing — not the end of the duration — is the frame a piece visually
-   lands on. Scanned rather than solved, so either curve can be retuned
-   without re-deriving anything. */
-const firstLand = (ease) => {
-  for (let u = 0; u <= 1; u += 0.002) if (ease(u) >= 1) return u
-  return 1
-}
-const springLand = (damp = 1) => firstLand((u) => figmaSpring(u, damp))
 /* The chrome's three pieces arrive within ~20ms of each other and read as one
    gesture, so the entrance sound takes the earliest of them. */
 const CHROME_POP_AT = CHROME_AT + Math.min(springLand(), springLand(FOOTER_DAMP)) * SPRING_DUR
@@ -265,21 +245,12 @@ const FADE_DUR = 0.22
 const BIG_SCALE = 2.0
 // Overshoot on the settle. Higher bounces harder; 0 lands flat.
 const BACK = 2.2
-const easeOutBack = (x) => 1 + (BACK + 1) * Math.pow(x - 1, 3) + BACK * Math.pow(x - 1, 2)
-const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3)
+const easeOutBack = easeOutBackWith(BACK)
 /* Into the settle, the frame the device first reaches its resting size. The
    cross-fade has fired just before it (FADE_DELAY), so this one instant is
    the snap down and the swap to hi-fi together — which is where the reveal's
    pop goes. */
 const SETTLE_LAND = firstLand(easeOutBack) * SETTLE_DUR
-
-const clamp01 = (v) => Math.min(1, Math.max(0, v))
-const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
-const mix = (a, b, p) => a + (b - a) * p
-const smoothstep = (a, b, x) => {
-  const t = clamp01((x - a) / (b - a))
-  return t * t * (3 - 2 * t)
-}
 
 /* Montage pacing. A single ease across the whole tilt gave one undifferentiated
    drift, so the camera is driven by a SPEED profile instead: a slow open, a
@@ -304,24 +275,7 @@ const montageSpeed = (p) => {
   return v * smoothstep(0, 0.07, p) * (1 - smoothstep(0.92, 1, p))
 }
 
-const MONTAGE_CURVE = (() => {
-  const N = 256
-  const acc = new Float64Array(N + 1)
-  let sum = 0
-  for (let i = 1; i <= N; i++) {
-    sum += montageSpeed((i - 0.5) / N)
-    acc[i] = sum
-  }
-  for (let i = 0; i <= N; i++) acc[i] /= sum
-  return acc
-})()
-
-const montageEase = (x) => {
-  const N = MONTAGE_CURVE.length - 1
-  const s = clamp01(x) * N
-  const i = Math.min(N - 1, Math.floor(s))
-  return MONTAGE_CURVE[i] + (MONTAGE_CURVE[i + 1] - MONTAGE_CURVE[i]) * (s - i)
-}
+const montageEase = integrateSpeed(montageSpeed)
 
 // Device-local point -> stage point (cursors and tool chrome live at stage
 // scale, so their size does not change with the device)
@@ -690,6 +644,17 @@ const Motion007 = () => {
     </div>
   )
 
+  /* The camera group: the device under the montage's transform. Held in a
+     variable because SideBlur draws the same subtree again per layer. */
+  const cameraGroup = (
+    <div
+      className='absolute inset-0'
+      style={{ transform: cameraTransform, transformOrigin: 'center center' }}
+    >
+      {cameraContent}
+    </div>
+  )
+
   return (
     <section className='relative h-screen w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
       {/* ------------------------ 1080 x 1920 STAGE ------------------------ */}
@@ -706,41 +671,15 @@ const Motion007 = () => {
         className='shrink-0 overflow-hidden'
       >
         {/* Camera group: everything that moves during the montage */}
-        {!outro && (
-          <div
-            className='absolute inset-0'
-            style={{ transform: cameraTransform, transformOrigin: 'center center' }}
-          >
-            {cameraContent}
-          </div>
-        )}
+        {!outro && cameraGroup}
 
-        {/* Side blur for the montage. A blurred, edge-masked COPY of the camera
-            group rather than backdrop-filter: backdrop-filter cannot be
-            rasterised off-screen, so the MP4 export would lose the effect
-            entirely. Mounted only while the camera is actually moving. */}
+        {/* Side blur, mounted only while the camera is actually moving. It
+            draws copies of the camera group, so it is handed the same subtree
+            the sharp original renders. */}
         {montage > 0.01 && !outro && (
-          <>
-            {SIDE_LAYERS.map((layer) => {
-              const mask = sideMask(layer.reach)
-              return (
-                <div
-                  key={layer.reach}
-                  className='pointer-events-none absolute inset-0 z-[70]'
-                  style={{
-                    opacity: montage,
-                    filter: `blur(${SIDE_BLUR * layer.blur * montage}px)`,
-                    maskImage: mask,
-                    WebkitMaskImage: mask,
-                  }}
-                >
-                  <div className='absolute inset-0' style={{ transform: cameraTransform, transformOrigin: 'center center' }}>
-                    {cameraContent}
-                  </div>
-                </div>
-              )
-            })}
-          </>
+          <SideBlur layers={SIDE_LAYERS} strength={SIDE_BLUR} amount={montage}>
+            {cameraGroup}
+          </SideBlur>
         )}
         {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
         {plan && t < swarmEnd && (
@@ -774,85 +713,30 @@ const Motion007 = () => {
 
       {/* ------------------------ EDITOR CONTROLS (not part of the frame) ------------------------ */}
       {!clean && (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className='fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 bg-white/90 backdrop-blur-xl border border-zinc-200 rounded-[20px] px-4 py-3 shadow-xl shadow-zinc-500/20'
-        >
-          <button onClick={() => setPlaying((p) => !p)} className='flex-center size-9 rounded-xl bg-zinc-900 text-white cursor-pointer'>
-            {playing ? <TbPlayerPauseFilled className='size-4' /> : <TbPlayerPlayFilled className='size-4' />}
-          </button>
-          <button onClick={() => seek(0)} className='flex-center size-9 rounded-xl border border-zinc-200 cursor-pointer'>
-            <TbRefresh className='size-4' />
-          </button>
-          <input
-            type='range' min={0} max={TOTAL} step={0.01} value={t}
-            onChange={(e) => { setPlaying(false); seek(Number(e.target.value)) }}
-            className='w-[280px] cursor-pointer accent-zinc-900'
-          />
-          <span className='text-[11px] tabular-nums text-zinc-500 w-20'>
-            {t.toFixed(2)}s / {TOTAL.toFixed(1)}s
-          </span>
-          <div className='flex items-center gap-1'>
-            {SCENES.map((s, i) => (
-              <button
-                key={s.name}
-                onClick={() => seek(s.from)}
-                className={`px-2.5 py-2 rounded-lg text-[11px] leading-none cursor-pointer transition-smooth ${sceneIndex === i ? 'bg-zinc-900 text-white' : 'border border-zinc-200 text-zinc-600'}`}
-              >
-                {i + 1}
-              </button>
-            ))}
-          </div>
-          <select
-            value={speed}
-            onChange={(e) => setSpeed(Number(e.target.value))}
-            className='text-[11px] rounded-lg border border-zinc-200 px-2 py-2 cursor-pointer'
-          >
-            {[0.25, 0.5, 1, 1.5].map((s) => <option key={s} value={s}>{s}x</option>)}
-          </select>
-          <button
-            onClick={() => setMuted((m) => !m)}
-            className={`flex-center size-9 rounded-xl cursor-pointer ${muted ? 'border border-zinc-200 text-zinc-400' : 'bg-zinc-900 text-white'}`}
-            title={muted ? 'Unmute swarm sound (M)' : 'Mute swarm sound (M)'}
-          >
-            {muted ? <TbVolumeOff className='size-4' /> : <TbVolume className='size-4' />}
-          </button>
-          <button onClick={() => setFit((f) => !f)} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
-            {fit ? 'Fit' : '1:1'}
-          </button>
-          <button onClick={() => setClean(true)} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
-            Clean (H)
-          </button>
-          {exporting ? (
-            <button
-              onClick={() => abortRef.current?.abort()}
-              className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none tabular-nums cursor-pointer'
-              title='Cancel export'
-            >
-              <TbX className='size-3.5' />
-              {Math.round(exportPct * 100)}%
-            </button>
-          ) : (
-            <button
-              onClick={runExport}
-              disabled={!plan}
-              className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none cursor-pointer disabled:opacity-40'
-              title='Render 1080x1920 @ 60fps MP4'
-            >
-              <TbDownload className='size-3.5' />
-              MP4
-            </button>
-          )}
-          <Link to='/' className='flex-center size-9 rounded-xl border border-zinc-200'>
-            <TbSmartHome className='size-4' />
-          </Link>
-        </motion.div>
-      )}
-      {!clean && (
-        <p className='fixed top-4 left-1/2 -translate-x-1/2 z-[200] text-[11px] text-zinc-500'>
-          {SCENES[sceneIndex]?.name ?? 'Loop'} — space play/pause · ←/→ step · 1-4 scenes · F fit · M mute · H clean
-        </p>
+        <MotionControls
+          playing={playing}
+          onPlayToggle={() => setPlaying((p) => !p)}
+          t={t}
+          total={TOTAL}
+          onSeek={seek}
+          onScrub={(v) => { setPlaying(false); seek(v) }}
+          scenes={SCENES}
+          sceneIndex={sceneIndex}
+          speed={speed}
+          onSpeed={setSpeed}
+          muted={muted}
+          onMuteToggle={() => setMuted((m) => !m)}
+          fit={fit}
+          onFitToggle={() => setFit((f) => !f)}
+          onClean={() => setClean(true)}
+          exporting={exporting}
+          exportPct={exportPct}
+          canExport={!!plan}
+          onExport={runExport}
+          onCancelExport={() => abortRef.current?.abort()}
+          stageW={STAGE_W}
+          stageH={STAGE_H}
+        />
       )}
     </section>
   )

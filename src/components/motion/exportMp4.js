@@ -21,8 +21,11 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer'
 ------------------------------------------------------------------ */
 
 const FPS = 60
-const WIDTH = 1080
-const HEIGHT = 1920
+/* Frame size defaults. Every reel so far is a 1080x1920 vertical and the
+   caller passes its own stage size, so a reel of another shape would encode at
+   its own dimensions rather than being letterboxed into this one. */
+const DEFAULT_WIDTH = 1080
+const DEFAULT_HEIGHT = 1920
 const BITRATE = 24_000_000 // ~24 Mbps, visually lossless for flat UI at 1080p
 const KEYFRAME_EVERY = 2 * FPS
 
@@ -91,7 +94,16 @@ async function encodeAudio(buffer, config, muxer, duration, signal) {
   }
 }
 
-export async function exportMp4({ node, duration, seek, onProgress, signal, audio = null }) {
+export async function exportMp4({
+  node,
+  duration,
+  seek,
+  onProgress,
+  signal,
+  audio = null,
+  width = DEFAULT_WIDTH,
+  height = DEFAULT_HEIGHT,
+}) {
   if (typeof VideoEncoder === 'undefined') {
     throw new Error('This browser has no WebCodecs VideoEncoder — use Chrome 94+.')
   }
@@ -100,7 +112,7 @@ export async function exportMp4({ node, duration, seek, onProgress, signal, audi
 
   const muxer = new Muxer({
     target: new ArrayBufferTarget(),
-    video: { codec: 'avc', width: WIDTH, height: HEIGHT },
+    video: { codec: 'avc', width, height },
     ...(aac ? { audio: { codec: 'aac', sampleRate: aac.sampleRate, numberOfChannels: aac.numberOfChannels } } : {}),
     fastStart: 'in-memory', // moov atom up front, so it scrubs immediately
   })
@@ -111,9 +123,11 @@ export async function exportMp4({ node, duration, seek, onProgress, signal, audi
     error: (e) => { encodeError = e },
   })
   encoder.configure({
-    codec: 'avc1.640034', // H.264 High 5.2 — needed for 1080x1920 @ 60
-    width: WIDTH,
-    height: HEIGHT,
+    /* H.264 High 5.2, which 1080x1920 @ 60 fits with headroom. A much larger
+       frame would exceed the level and the encoder would refuse the config. */
+    codec: 'avc1.640034',
+    width,
+    height,
     bitrate: BITRATE,
     framerate: FPS,
     latencyMode: 'quality',
@@ -122,16 +136,20 @@ export async function exportMp4({ node, duration, seek, onProgress, signal, audi
   /* Embedding the webfonts and images is the slow part, so the rasteriser
      context is built once and reused for every frame. */
   const ctx = await createContext(node, {
-    width: WIDTH,
-    height: HEIGHT,
+    width,
+    height,
     scale: 1,
     backgroundColor: null,
     type: 'image/png',
     /* The stage carries `transform: scale(viewScale)` so it fits the window.
        That transform is part of the node and would be cloned too, rendering
-       the reel at a third of its size inside a 1080x1920 frame surrounded by
+       the reel at a third of its size inside the frame surrounded by
        transparency — which encodes as black bars. Neutralise it so the stage
-       rasterises at its natural 1080x1920. */
+       rasterises at its natural size.
+
+       The override only reaches the cloned ROOT, so the fit scale has to live
+       on the node handed in here and nowhere deeper: a transform on an inner
+       node survives the clone and shrinks the reel inside the frame. */
     style: { transform: 'none', transformOrigin: 'top left' },
   })
 
