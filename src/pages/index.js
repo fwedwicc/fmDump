@@ -1,11 +1,11 @@
 import Home from './Home'
 import ViewUI from './ViewUI'
 import Canvas from './Canvas'
-import Motion007 from './Motion007'
+import MotionUI from './MotionUI'
 
 export {
   Home,
   ViewUI,
   Canvas,
-  Motion007
+  MotionUI
 }

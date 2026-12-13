@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ViewWrapper, InfoModal, SourceCodeModal, Tooltip, Ruler } from '../components'
-import { TbSmartHome, TbInfoSquareRounded, TbStar, TbStarFilled } from "react-icons/tb"
+import { TbSmartHome, TbInfoSquareRounded, TbStar, TbStarFilled, TbMovie } from "react-icons/tb"
 import { Data } from '../data'
 
 const ViewUI = () => {
@@ -86,6 +86,13 @@ const ViewUI = () => {
               </div>
             </div>
           </button>
+        )}
+        {matchedData?.motion && (
+          <Tooltip styles='-translate-y-1/2 top-1/2 text-nowrap left-8' content="Motion" animation={-8}>
+            <Link className='cursor-pointer' to={`/motion/${matchedData.motion}`}>
+              <TbMovie className='size-4.5 stroke-[2px] text-neutral-800' />
+            </Link>
+          </Tooltip>
         )}
         <Tooltip styles='-translate-y-1/2 top-1/2 text-nowrap left-8' content="Infos" animation={-8}>
           <button className='cursor-pointer' onClick={() => setOpenInfoModal(true)}>

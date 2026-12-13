@@ -112,6 +112,9 @@ export const Data = [
     sourceCodeJSX: UI007Code,
     skeletonSourceCodeJSX: Skeleton007Code,
     sourceCodeCSS: UI007CSS,
+    // Reel id in data/motion.js. A string rather than an import, so the
+    // /view/* route never pulls the motion module graph in with it.
+    motion: 'ui007',
     credits: '@',
     reference: 'https://ph.pinterest.com/pin/75716837484460635/',
   },

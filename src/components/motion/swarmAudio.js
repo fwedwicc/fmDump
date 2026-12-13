@@ -103,6 +103,11 @@ const SEEK_JUMP = 0.25
 const MAX_SPEED = 2
 const JITTER_ALLOWANCE = 0.05
 
+/* The stereo field is the width of the frame. This is the last stage size
+   baked into the engine — panAt is called from buildSwarmCues, a module-level
+   export, so threading a width through would reach the hook signature and the
+   cue memo as well. Worth doing only once a reel is not 1080 wide, which also
+   means reworking FrameChrome's and Outro's hardcoded positions. */
 const STAGE_W = 1080
 const MAX_PAN = 0.55
 

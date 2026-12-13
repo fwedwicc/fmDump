@@ -22,6 +22,7 @@ const MotionControls = ({
   onClean,
   exporting, exportPct, canExport, onExport, onCancelExport,
   stageW, stageH,
+  reels, reelId, onReel,
 }) => (
   <>
     <motion.div
@@ -54,6 +55,17 @@ const MotionControls = ({
           </button>
         ))}
       </div>
+      {reels.length > 1 && (
+        <select
+          value={reelId}
+          onChange={(e) => onReel(e.target.value)}
+          disabled={exporting}
+          className='text-[11px] rounded-lg border border-zinc-200 px-2 py-2 cursor-pointer disabled:opacity-40'
+          title='Switch reel'
+        >
+          {reels.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+        </select>
+      )}
       <select
         value={speed}
         onChange={(e) => onSpeed(Number(e.target.value))}
@@ -94,7 +106,10 @@ const MotionControls = ({
           MP4
         </button>
       )}
-      <Link to='/' className='flex-center size-9 rounded-xl border border-zinc-200'>
+      <Link
+        to='/'
+        className={`flex-center size-9 rounded-xl border border-zinc-200 ${exporting ? 'pointer-events-none opacity-40' : ''}`}
+      >
         <TbSmartHome className='size-4' />
       </Link>
     </motion.div>

@@ -1,12 +1,7 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import Lofi007 from '../components/motion/007/Lofi007'
-import SwarmCursor from '../components/motion/SwarmCursor'
-import SwarmOverlay from '../components/motion/SwarmOverlay'
-import FrameChrome from '../components/motion/FrameChrome'
-import Outro from '../components/motion/Outro'
-import SideBlur from '../components/motion/SideBlur'
-import MotionControls from '../components/motion/MotionControls'
-import { buildSwarmPlan, sampleCursor, sampleText } from '../components/motion/swarmPlan'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { SwarmCursor, SwarmOverlay, FrameChrome, Outro, SideBlur } from '..'
+import Lofi007 from './Lofi007'
+import { buildSwarmPlan, sampleCursor, sampleText } from '../swarmPlan'
 import {
   clamp01,
   mix,
@@ -19,40 +14,32 @@ import {
   firstLand,
   springLand,
   integrateSpeed,
-} from '../components/motion/easing'
-import { useSwarmAudio, renderCueTrack } from '../components/motion/swarmAudio'
-import { UI007 } from '../components/dumps/007'
-import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
-import '../components/motion/motion.css'
+} from '../easing'
+import { useSwarmAudio } from '../swarmAudio'
+import { Stage007 } from './stage'
+import { UI007 } from '../../dumps/007'
 
 /* ------------------------------------------------------------------
-   Motion mockup — 007
+   Reel 007
    A 1080 x 1920 storyboard for the reel. Four scenes, one clock:
      1. SWARM    lofi wireframe rebuilt by 3 cursors (all "fwedwicc")
      2. HIFI     wireframe cross-fades into the finished UI
      3. MONTAGE  camera tilt with gradual blur on both sides
      4. OUTRO    follow card
 
-   Scene 1 runs on the swarm engine in components/motion/swarmPlan.js: the
+   Scene 1 runs on the swarm engine in ../swarmPlan.js: the
    wireframe is measured on mount, a build is compiled from those real rects,
    and every cursor and box is then sampled from `t`. So the whole reel scrubs,
    pauses and loops frame-accurately for screen capture.
+
+   The clock, the controls and the MP4 export belong to the player page in
+   pages/MotionUI.jsx. This file owns the picture and the scene table: it is
+   handed `t` and reports its own timeline back up through `onTimeline`.
 ------------------------------------------------------------------ */
 
-const STAGE_W = 1080
-const STAGE_H = 1920
+// The frame and its dotted ground live in ./stage.js, which the page reads too.
+const { w: STAGE_W, h: STAGE_H } = Stage007
 
-/* Single ground for the whole frame — zinc-100, same as the site body
-   background on /view/ui007 — dotted like a design canvas. The grid is painted
-   on the stage itself and does not move with the camera: it is the surface the
-   device sits on, not part of the shot. */
-const CANVAS_BG = '#F4F4F5'
-const GRID_DOT = '#D7D7DC'
-const GRID_SIZE = 46
-const GRID_R = 2.1
-// Nudges the whole dot pattern right, so the first column is not flush to the
-// frame edge. Vertical stays on 0.
-const GRID_OFFSET_X = 12
 // Progressive side blur for the montage. See components/motion/SideBlur.jsx.
 const SIDE_BLUR = 34 // px, the strength at the extreme edge
 const SIDE_LAYERS = [
@@ -60,12 +47,6 @@ const SIDE_LAYERS = [
   { blur: 0.62, reach: 26 },
   { blur: 1, reach: 15 },
 ]
-const CANVAS_STYLE = {
-  backgroundColor: CANVAS_BG,
-  backgroundImage: `radial-gradient(circle, ${GRID_DOT} ${GRID_R}px, transparent ${GRID_R}px)`,
-  backgroundSize: `${GRID_SIZE}px ${GRID_SIZE}px`,
-  backgroundPosition: `${GRID_OFFSET_X}px 0`,
-}
 
 // Vertical band the device is centred in. No longer painted — it matches the
 // ground, so filling it would just mask the grid behind a solid rectangle.
@@ -284,23 +265,10 @@ const toStage = ([lx, ly], scale) => [
   DEV_CY + (ly - DEV_H / 2) * scale,
 ]
 
-const Motion007 = () => {
-  const [t, setT] = useState(0)
-  const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(1)
-  const [fit, setFit] = useState(true)
-  const [clean, setClean] = useState(false)
-  const [viewScale, setViewScale] = useState(0.4)
+const Reel007 = ({ t, playing, muted, exporting, onTimeline }) => {
   const [rects, setRects] = useState(null)
-  const [muted, setMuted] = useState(false)
-  const [exporting, setExporting] = useState(false)
-  const [exportPct, setExportPct] = useState(0)
 
-  const tRef = useRef(0)
-  const lastRef = useRef(0)
   const deviceRef = useRef(null)
-  const stageRef = useRef(null)
-  const abortRef = useRef(null)
 
   /* ---------------- measure the wireframe ----------------
      Every Part keeps its layout slot while hidden, so the whole build can be
@@ -392,65 +360,6 @@ const Motion007 = () => {
   }, [plan])
   const TOTAL = SCENES[SCENES.length - 1].to
 
-  /* ---------------- clock ---------------- */
-  useEffect(() => {
-    let raf = 0
-    lastRef.current = performance.now()
-    const tick = (now) => {
-      const dt = (now - lastRef.current) / 1000
-      lastRef.current = now
-      // Hold at 0 until the wireframe has been measured, or the build would
-      // start against stale geometry
-      if (playing && plan && !exporting) {
-        tRef.current = (tRef.current + dt * speed) % TOTAL
-        setT(tRef.current)
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, speed, plan, TOTAL, exporting])
-
-  const seek = useCallback((v) => {
-    const next = Math.max(0, Math.min(TOTAL, v))
-    tRef.current = next
-    setT(next)
-  }, [TOTAL])
-
-  /* ---------------- stage fit ---------------- */
-  useEffect(() => {
-    const update = () => {
-      if (!fit) return setViewScale(1)
-      const pad = clean ? 0 : 150
-      setViewScale(Math.min(window.innerWidth / STAGE_W, (window.innerHeight - pad) / STAGE_H))
-    }
-    update()
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [fit, clean])
-
-  /* ---------------- clean mode hides the site cursor ---------------- */
-  useEffect(() => {
-    document.body.classList.toggle('hide-smooth-cursor', clean)
-    return () => document.body.classList.remove('hide-smooth-cursor')
-  }, [clean])
-
-  /* ---------------- keyboard ---------------- */
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.code === 'Space') { e.preventDefault(); setPlaying((p) => !p) }
-      else if (e.key === 'r') seek(0)
-      else if (e.key === 'h') setClean((c) => !c)
-      else if (e.key === 'm') setMuted((m) => !m)
-      else if (e.key === 'f') setFit((f) => !f)
-      else if (e.key === 'ArrowLeft') { setPlaying(false); seek(tRef.current - (e.shiftKey ? 1 : 0.1)) }
-      else if (e.key === 'ArrowRight') { setPlaying(false); seek(tRef.current + (e.shiftKey ? 1 : 0.1)) }
-      else if (e.key >= '1' && e.key <= '4') { const s = SCENES[Number(e.key) - 1]; if (s) seek(s.from) }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [seek, SCENES])
-
   /* ---------------- sample the build at t ----------------
      The plan's own clock starts where the held frame ends, so everything
      inside it is read at `buildT`. It goes negative during the lead-in, which
@@ -526,6 +435,20 @@ const Motion007 = () => {
     outroAt: SCENES[3].from + OUTRO_DELAY + springLand() * SPRING_DUR,
   })
 
+  /* Hand the page the scene table, this reel's length, and the cue list it
+     has to render offline for the MP4. One memoized object, so the page
+     commits them together: a render where the length was new and the cues
+     still stale would mux a soundtrack built for a different cut.
+
+     Reported, never read back — every beat above is timed off the local
+     SCENES, and reading a one-frame-old copy of it from props would both
+     mis-time the audio and feed this effect from its own output. */
+  const timeline = useMemo(
+    () => ({ scenes: SCENES, total: TOTAL, cues, ready: !!plan }),
+    [SCENES, TOTAL, cues, plan],
+  )
+  useEffect(() => { onTimeline(timeline) }, [onTimeline, timeline])
+
   const devScale = settle > 0
     ? mix(BIG_SCALE, HIFI_SCALE, easeOutBack(settle))
     : mix(LOFI_SCALE, BIG_SCALE, grow)
@@ -558,48 +481,6 @@ const Motion007 = () => {
   const outroEnter = leaving
     ? 1 - figmaSpring(exitU)
     : figmaSpring(clamp01((t - (SCENES[3].from + OUTRO_DELAY)) / SPRING_DUR))
-
-  /* Export renders off the same clock the preview uses: pause, step every
-     1/60s, rasterise, encode. See components/motion/exportMp4.js. */
-  const runExport = useCallback(async () => {
-    if (!plan || exporting) return
-    setPlaying(false)
-    setExporting(true)
-    setExportPct(0)
-    const controller = new AbortController()
-    abortRef.current = controller
-    const resumeAt = tRef.current
-    try {
-      /* The sound is rendered in one offline pass off the same cue list the
-         preview plays, so the MP4 carries the mix that was tuned here rather
-         than a recording of it. */
-      const audio = await renderCueTrack(cues, TOTAL)
-      const { blob, hasAudio } = await exportMp4({
-        node: stageRef.current,
-        duration: TOTAL,
-        seek,
-        signal: controller.signal,
-        onProgress: setExportPct,
-        audio,
-      })
-      downloadBlob(blob, 'Dump 007 (Motion).mp4')
-      if (!hasAudio) {
-        console.warn('[export] no AAC encoder in this browser — the MP4 is silent')
-      }
-    } catch (err) {
-      if (!controller.signal.aborted) {
-        console.error('[export]', err)
-        window.alert('Export failed: ' + err.message)
-      }
-    } finally {
-      abortRef.current = null
-      setExporting(false)
-      setExportPct(0)
-      seek(resumeAt)
-    }
-  }, [plan, exporting, TOTAL, seek, cues])
-
-  const sceneIndex = SCENES.findIndex((s) => t >= s.from && t < s.to)
 
   /* The device and everything that travels with the camera. Held in a variable
      because the montage's side blur renders a second, blurred copy of it. */
@@ -655,91 +536,53 @@ const Motion007 = () => {
     </div>
   )
 
+  /* No wrapper and no transform of its own. The page's stage div is the node
+     the MP4 rasteriser clones, and it cancels the transform on that root only
+     — a transform here would survive the clone and shrink the reel inside the
+     frame. */
   return (
-    <section className='relative h-screen w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
-      {/* ------------------------ 1080 x 1920 STAGE ------------------------ */}
-      <div
-        ref={stageRef}
-        style={{
-          width: STAGE_W,
-          height: STAGE_H,
-          transform: `scale(${viewScale})`,
-          transformOrigin: 'center center',
-          position: fit ? 'relative' : 'absolute',
-          ...CANVAS_STYLE,
-        }}
-        className='shrink-0 overflow-hidden'
-      >
-        {/* Camera group: everything that moves during the montage */}
-        {!outro && cameraGroup}
+    <>
+      {/* Camera group: everything that moves during the montage */}
+      {!outro && cameraGroup}
 
-        {/* Side blur, mounted only while the camera is actually moving. It
-            draws copies of the camera group, so it is handed the same subtree
-            the sharp original renders. */}
-        {montage > 0.01 && !outro && (
-          <SideBlur layers={SIDE_LAYERS} strength={SIDE_BLUR} amount={montage}>
-            {cameraGroup}
-          </SideBlur>
-        )}
-        {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
-        {plan && t < swarmEnd && (
-          <SwarmOverlay elements={plan.elements} t={buildT} width={STAGE_W} height={STAGE_H} />
-        )}
-
-        {/* Swarm cursors — stage layer, so they keep their real size */}
-        {cursors &&
-          cursors.map((c, i) => (
-            <SwarmCursor
-              key={i}
-              x={c.x}
-              y={c.y}
-              press={c.press}
-              shape={c.shape}
-              color={CURSOR_COLOR}
-              label={CURSOR_LABEL}
-              // The name tag trails on a spring, stepped off the reel's clock
-              // rather than the wall's, so the export matches the preview
-              clock={t}
-              visible
-            />
-          ))}
-
-        {/* ------------------------ OUTRO ------------------------ */}
-        {outro > 0 && <Outro enter={outroEnter} />}
-
-        {/* ------------------------ FRAME CHROME ------------------------ */}
-        <FrameChrome enter={chromeEnter} footerEnter={footerEnter} label='007 - GARDENING UI' />
-      </div>
-
-      {/* ------------------------ EDITOR CONTROLS (not part of the frame) ------------------------ */}
-      {!clean && (
-        <MotionControls
-          playing={playing}
-          onPlayToggle={() => setPlaying((p) => !p)}
-          t={t}
-          total={TOTAL}
-          onSeek={seek}
-          onScrub={(v) => { setPlaying(false); seek(v) }}
-          scenes={SCENES}
-          sceneIndex={sceneIndex}
-          speed={speed}
-          onSpeed={setSpeed}
-          muted={muted}
-          onMuteToggle={() => setMuted((m) => !m)}
-          fit={fit}
-          onFitToggle={() => setFit((f) => !f)}
-          onClean={() => setClean(true)}
-          exporting={exporting}
-          exportPct={exportPct}
-          canExport={!!plan}
-          onExport={runExport}
-          onCancelExport={() => abortRef.current?.abort()}
-          stageW={STAGE_W}
-          stageH={STAGE_H}
-        />
+      {/* Side blur, mounted only while the camera is actually moving. It
+          draws copies of the camera group, so it is handed the same subtree
+          the sharp original renders. */}
+      {montage > 0.01 && !outro && (
+        <SideBlur layers={SIDE_LAYERS} strength={SIDE_BLUR} amount={montage}>
+          {cameraGroup}
+        </SideBlur>
       )}
-    </section>
+      {/* Tool chrome: placeholders being dragged out, selections, W x H badges */}
+      {plan && t < swarmEnd && (
+        <SwarmOverlay elements={plan.elements} t={buildT} width={STAGE_W} height={STAGE_H} />
+      )}
+
+      {/* Swarm cursors — stage layer, so they keep their real size */}
+      {cursors &&
+        cursors.map((c, i) => (
+          <SwarmCursor
+            key={i}
+            x={c.x}
+            y={c.y}
+            press={c.press}
+            shape={c.shape}
+            color={CURSOR_COLOR}
+            label={CURSOR_LABEL}
+            // The name tag trails on a spring, stepped off the reel's clock
+            // rather than the wall's, so the export matches the preview
+            clock={t}
+            visible
+          />
+        ))}
+
+      {/* ------------------------ OUTRO ------------------------ */}
+      {outro > 0 && <Outro enter={outroEnter} />}
+
+      {/* ------------------------ FRAME CHROME ------------------------ */}
+      <FrameChrome enter={chromeEnter} footerEnter={footerEnter} label='007 - GARDENING UI' />
+    </>
   )
 }
 
-export default Motion007
+export default Reel007
