@@ -628,7 +628,7 @@ const Motion007 = () => {
         onProgress: setExportPct,
         audio,
       })
-      downloadBlob(blob, 'fmdump-007-reel-1080x1920-60fps.mp4')
+      downloadBlob(blob, 'Dump 007 (Motion).mp4')
       if (!hasAudio) {
         console.warn('[export] no AAC encoder in this browser — the MP4 is silent')
       }
@@ -758,6 +758,9 @@ const Motion007 = () => {
               shape={c.shape}
               color={CURSOR_COLOR}
               label={CURSOR_LABEL}
+              // The name tag trails on a spring, stepped off the reel's clock
+              // rather than the wall's, so the export matches the preview
+              clock={t}
               visible
             />
           ))}

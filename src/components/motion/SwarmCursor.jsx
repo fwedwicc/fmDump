@@ -1,9 +1,20 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import { motion, useMotionValue } from 'framer-motion'
 
 /* Cursor shapes and hotspots ported from Swarm Rebuild. The SVG rotates to the
    direction of travel and shrinks on a click; the name tag does not, so it
-   stays readable — same split as the original. */
+   stays readable — same split as the original.
+
+   The tag also lags. Pinned to the cursor it reads as one rigid object, so it
+   hangs off a spring: it falls behind on a fast drag, then swings past and
+   settles when the cursor stops.
+
+   That spring is stepped off the reel's clock, never the wall's. The export
+   drives `t` by hand at 1/60 a frame, far faster than real time, and anything
+   measuring `performance.now()` would render a different animation there than
+   the one in the preview. Integrated in fixed sub-steps for the same reason:
+   the trajectory then comes out the same whether the preview is running at
+   60Hz, 120Hz, or the export's own pace. */
 
 const ARROW_D =
   'M4.6 3.9 C4.2 3.1 4.9 2.4 5.7 2.8 L20.6 9.4 C21.5 9.8 21.4 11.1 20.4 11.3 L13.9 12.9 C13.4 13 13 13.4 12.9 13.9 L11.3 20.4 C11.1 21.4 9.8 21.5 9.4 20.6 Z'
@@ -58,9 +69,63 @@ const cursorPaths = (shape, c) => {
 const SIZE = 46
 const K = SIZE / 28
 
-const SwarmCursor = ({ x, y, press = 0, shape = 'arrow', color = '#101012', label, visible = true }) => {
+/* The tag's spring, tuned against the speeds the build actually reaches: at
+   the ~2000px/s of a fast drag it rides about 28px behind, swings ~20px past
+   when the cursor stops, and is settled 0.21s later. Underdamped enough that
+   the swing reads on a 1080-wide frame, not so loose that the tag wanders.
+   TAG_MAX is the backstop for the flights on and off frame, which move much
+   faster than anything in the build. */
+const TAG_W = 42 // rad/s
+const TAG_Z = 0.38 // damping ratio
+const TAG_STIFF = TAG_W * TAG_W
+const TAG_DAMP = 2 * TAG_Z * TAG_W
+const TAG_MAX = 70 // px of trail, clamped
+const TAG_STEP = 1 / 120 // integration sub-step
+// A backwards or outsized jump in `t` is a scrub or a loop wrap, not motion
+const TAG_RESET = 0.25
+
+const SwarmCursor = ({ x, y, press = 0, shape = 'arrow', color = '#101012', label, clock = null, visible = true }) => {
   const rot = useMotionValue(0)
   const last = useRef({ x, y, a: 0 })
+  const tagX = useMotionValue(0)
+  const tagY = useMotionValue(0)
+  const tag = useRef({ x, y, vx: 0, vy: 0, t: null })
+
+  useLayoutEffect(() => {
+    if (clock == null) return
+    const s = tag.current
+
+    // First frame, a scrub, or the loop wrapping: sit on the cursor
+    if (s.t == null || clock < s.t || clock - s.t > TAG_RESET) {
+      s.x = x; s.y = y; s.vx = 0; s.vy = 0; s.t = clock
+      tagX.set(0)
+      tagY.set(0)
+      return
+    }
+
+    const dt = clock - s.t
+    s.t = clock
+    const steps = Math.min(16, Math.max(1, Math.ceil(dt / TAG_STEP)))
+    const h = dt / steps
+    for (let i = 0; i < steps; i++) {
+      s.vx += (TAG_STIFF * (x - s.x) - TAG_DAMP * s.vx) * h
+      s.vy += (TAG_STIFF * (y - s.y) - TAG_DAMP * s.vy) * h
+      s.x += s.vx * h
+      s.y += s.vy * h
+    }
+
+    /* Soft ceiling rather than a hard one. The flights on and off frame move
+       several times faster than anything in the build and would otherwise
+       pin the tag at the limit for a second, with a corner in its path each
+       time it arrives and leaves. tanh leaves the build's own trail where it
+       is — 28px comes through as 27 — and bends only the extremes. */
+    const dx = s.x - x
+    const dy = s.y - y
+    const d = Math.hypot(dx, dy)
+    const k = d > 1e-3 ? (TAG_MAX * Math.tanh(d / TAG_MAX)) / d : 1
+    tagX.set(dx * k)
+    tagY.set(dy * k)
+  }, [x, y, clock, tagX, tagY])
 
   useEffect(() => {
     const dx = x - last.current.x
@@ -106,9 +171,9 @@ const SwarmCursor = ({ x, y, press = 0, shape = 'arrow', color = '#101012', labe
           16px shadow, Inter Medium 20px. Its fill is fixed rather than
           following the cursor colour, which is how the design has it. */}
       {label && (
-        <div
+        <motion.div
           className='absolute left-[26px] top-[30px] flex h-[47px] items-center overflow-clip px-[18px] py-[22px] rounded-[16px]'
-          style={{ background: '#262626', boxShadow: '0px 9px 16px 0px #00000029' }}
+          style={{ background: '#262626', boxShadow: '0px 9px 16px 0px #00000029', x: tagX, y: tagY }}
         >
           <span
             className='text-box-trim shrink-0 text-[20px] font-medium leading-[normal] not-italic whitespace-nowrap'
@@ -116,7 +181,7 @@ const SwarmCursor = ({ x, y, press = 0, shape = 'arrow', color = '#101012', labe
           >
             {label}
           </span>
-        </div>
+        </motion.div>
       )}
     </motion.div>
   )
