@@ -87,13 +87,13 @@ const ViewUI = () => {
             </div>
           </button>
         )}
-        {matchedData?.motion && (
+        {/* {matchedData?.motion && (
           <Tooltip styles='-translate-y-1/2 top-1/2 text-nowrap left-8' content="Motion" animation={-8}>
             <Link className='cursor-pointer' to={`/motion/${matchedData.motion}`}>
               <TbMovie className='size-4.5 stroke-[2px] text-neutral-800' />
             </Link>
           </Tooltip>
-        )}
+        )} */}
         <Tooltip styles='-translate-y-1/2 top-1/2 text-nowrap left-8' content="Infos" animation={-8}>
           <button className='cursor-pointer' onClick={() => setOpenInfoModal(true)}>
             <TbInfoSquareRounded className='size-4.5 stroke-[2px] text-neutral-800' />
