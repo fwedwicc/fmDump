@@ -94,7 +94,7 @@ const MotionControls = ({
         </button>
       </Tip>
     )}
-    {reels.length > 1 && (
+    {/* {reels.length > 1 && (
       <Tip content='Switch reel'>
         <select
           value={reelId}
@@ -105,7 +105,7 @@ const MotionControls = ({
           {reels.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
         </select>
       </Tip>
-    )}
+    )} */}
   </MotionDock>
 )
 
