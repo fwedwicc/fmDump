@@ -16,7 +16,6 @@ const MotionUI = () => {
 
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(true)
-  const [speed, setSpeed] = useState(1)
   const [fit, setFit] = useState(true)
   const [clean, setClean] = useState(false)
   const [viewScale, setViewScale] = useState(0.4)
@@ -74,30 +73,30 @@ const MotionUI = () => {
          a length it is about to replace. `total || 1` because a modulo by 0
          is NaN, and one NaN here blanks the whole frame. */
       if (playing && ready && !exporting) {
-        tRef.current = (tRef.current + dt * speed) % (total || 1)
+        tRef.current = (tRef.current + dt) % (total || 1)
         setT(tRef.current)
       }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, speed, ready, total, exporting])
+  }, [playing, ready, total, exporting])
 
   /* ---------------- stage fit ----------------
      The scale lives on the stage div and nowhere deeper: that is the node the
      MP4 rasteriser clones, and it neutralises the transform on the clone's
-     root only. */
+     root only. The controls dock to a screen edge, so nothing is reserved
+     below the stage and it fills the full viewport height. */
   useEffect(() => {
     if (!stage) return
     const update = () => {
       if (!fit) return setViewScale(1)
-      const pad = clean ? 0 : 150
-      setViewScale(Math.min(window.innerWidth / stage.w, (window.innerHeight - pad) / stage.h))
+      setViewScale(Math.min(window.innerWidth / stage.w, window.innerHeight / stage.h))
     }
     update()
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [fit, clean, stage])
+  }, [fit, stage])
 
   /* ---------------- clean mode hides the site cursor ---------------- */
   useEffect(() => {
@@ -180,7 +179,7 @@ const MotionUI = () => {
   const Reel = reel.Reel
 
   return (
-    <section className='relative h-screen w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
+    <section className='relative h-dvh w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
       {/* Stage */}
       <div
         ref={stageRef}
@@ -214,12 +213,8 @@ const MotionUI = () => {
           onScrub={(v) => { setPlaying(false); seek(v) }}
           scenes={scenes}
           sceneIndex={sceneIndex}
-          speed={speed}
-          onSpeed={setSpeed}
           muted={muted}
           onMuteToggle={() => setMuted((m) => !m)}
-          fit={fit}
-          onFitToggle={() => setFit((f) => !f)}
           onClean={() => setClean(true)}
           exporting={exporting}
           exportPct={exportPct}

@@ -4,6 +4,7 @@ import FrameChrome from './FrameChrome.jsx'
 import Outro from './Outro.jsx'
 import SideBlur from './SideBlur.jsx'
 import MotionControls from './MotionControls.jsx'
+import MotionDock from './MotionDock.jsx'
 
 export {
   SwarmCursor,
@@ -12,4 +13,5 @@ export {
   Outro,
   SideBlur,
   MotionControls,
+  MotionDock,
 }

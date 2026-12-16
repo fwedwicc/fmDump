@@ -1,115 +1,109 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
-import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX, TbVolume, TbVolumeOff } from "react-icons/tb"
+import { TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX, TbVolume, TbVolumeOff, TbEyeOff } from "react-icons/tb"
+import MotionDock from './MotionDock.jsx'
 
-const SPEEDS = [0.25, 0.5, 1, 1.5]
+const ICON = 'flex-center size-8 rounded-[11px] cursor-pointer transition-smooth shrink-0'
+const GHOST = 'border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+const SOLID = 'bg-zinc-900 text-white'
+const Divider = () => <span className='h-px w-5 bg-zinc-200 shrink-0' />
 
 const MotionControls = ({
   playing, onPlayToggle,
   t, total, onSeek, onScrub,
   scenes, sceneIndex,
-  speed, onSpeed,
   muted, onMuteToggle,
-  fit, onFitToggle,
   onClean,
   exporting, exportPct, canExport, onExport, onCancelExport,
   stageW, stageH,
   reels, reelId, onReel,
 }) => (
-  <>
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      className='fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 bg-white/90 backdrop-blur-xl border border-zinc-200 rounded-[20px] px-4 py-3 shadow-xl shadow-zinc-500/20'
-    >
-      <button onClick={onPlayToggle} className='flex-center size-9 rounded-xl bg-zinc-900 text-white cursor-pointer'>
-        {playing ? <TbPlayerPauseFilled className='size-4' /> : <TbPlayerPlayFilled className='size-4' />}
-      </button>
-      <button onClick={() => onSeek(0)} className='flex-center size-9 rounded-xl border border-zinc-200 cursor-pointer'>
-        <TbRefresh className='size-4' />
-      </button>
+  <MotionDock className='flex max-h-[calc(100dvh-32px)] w-12 flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden rounded-[22px] border border-zinc-200 bg-white/90 px-2 py-2.5 shadow-xl shadow-zinc-500/20 backdrop-blur-xl [scrollbar-width:none]'>
+    {/* Drag handle — the gaps between controls drag the rail too. */}
+    <span className='flex w-full cursor-grab justify-center py-0.5 active:cursor-grabbing shrink-0'>
+      <span className='h-1 w-5 rounded-full bg-zinc-300' />
+    </span>
+
+    <button onClick={onPlayToggle} className={`${ICON} ${SOLID}`} title={playing ? 'Pause (space)' : 'Play (space)'}>
+      {playing ? <TbPlayerPauseFilled className='size-4' /> : <TbPlayerPlayFilled className='size-4' />}
+    </button>
+    <button onClick={() => onSeek(0)} className={`${ICON} ${GHOST}`} title='Restart (R)'>
+      <TbRefresh className='size-4' />
+    </button>
+
+    {/* Vertical scrub. Rotated rather than writing-mode so the native thumb
+        and accent survive in every browser. */}
+    <div className='relative flex-center h-[132px] w-8 shrink-0'>
       <input
-        type='range' min={0} max={total} step={0.01} value={t}
+        type='range' min={0} max={total || 1} step={0.01} value={t}
         onChange={(e) => onScrub(Number(e.target.value))}
-        className='w-[280px] cursor-pointer accent-zinc-900'
+        className='w-[132px] -rotate-90 cursor-pointer accent-zinc-900'
+        title='Scrub'
       />
-      <span className='text-[11px] tabular-nums text-zinc-500 w-20'>
-        {t.toFixed(2)}s / {total.toFixed(1)}s
-      </span>
-      <div className='flex items-center gap-1'>
-        {scenes.map((s, i) => (
-          <button
-            key={s.name}
-            onClick={() => onSeek(s.from)}
-            className={`px-2.5 py-2 rounded-lg text-[11px] leading-none cursor-pointer transition-smooth ${sceneIndex === i ? 'bg-zinc-900 text-white' : 'border border-zinc-200 text-zinc-600'}`}
-          >
-            {i + 1}
-          </button>
-        ))}
-      </div>
-      {reels.length > 1 && (
-        <select
-          value={reelId}
-          onChange={(e) => onReel(e.target.value)}
-          disabled={exporting}
-          className='text-[11px] rounded-lg border border-zinc-200 px-2 py-2 cursor-pointer disabled:opacity-40'
-          title='Switch reel'
+    </div>
+    <span className='text-[9px] leading-[1.35] tabular-nums text-zinc-500 text-center shrink-0'>
+      {t.toFixed(2)}
+      <br />
+      <span className='text-zinc-400'>{total.toFixed(1)}s</span>
+    </span>
+
+    {scenes.length > 0 && <Divider />}
+    <div className='flex flex-col items-center gap-1 shrink-0'>
+      {scenes.map((s, i) => (
+        <button
+          key={s.name}
+          onClick={() => onSeek(s.from)}
+          title={s.name}
+          className={`flex-center size-7 rounded-[9px] text-[11px] leading-none cursor-pointer transition-smooth ${sceneIndex === i ? SOLID : GHOST}`}
         >
-          {reels.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-        </select>
-      )}
-      <select
-        value={speed}
-        onChange={(e) => onSpeed(Number(e.target.value))}
-        className='text-[11px] rounded-lg border border-zinc-200 px-2 py-2 cursor-pointer'
-      >
-        {SPEEDS.map((s) => <option key={s} value={s}>{s}x</option>)}
-      </select>
+          {i + 1}
+        </button>
+      ))}
+    </div>
+    <Divider />
+
+    <button
+      onClick={onMuteToggle}
+      className={`${ICON} ${muted ? 'border border-zinc-200 text-zinc-400' : SOLID}`}
+      title={muted ? 'Unmute swarm sound (M)' : 'Mute swarm sound (M)'}
+    >
+      {muted ? <TbVolumeOff className='size-4' /> : <TbVolume className='size-4' />}
+    </button>
+    <button onClick={onClean} className={`${ICON} ${GHOST}`} title='Clean view (H)'>
+      <TbEyeOff className='size-4' />
+    </button>
+
+    <Divider />
+    {exporting ? (
       <button
-        onClick={onMuteToggle}
-        className={`flex-center size-9 rounded-xl cursor-pointer ${muted ? 'border border-zinc-200 text-zinc-400' : 'bg-zinc-900 text-white'}`}
-        title={muted ? 'Unmute swarm sound (M)' : 'Mute swarm sound (M)'}
+        onClick={onCancelExport}
+        className={`flex-center size-8 flex-col gap-0.5 rounded-[11px] cursor-pointer shrink-0 ${SOLID}`}
+        title='Cancel export'
       >
-        {muted ? <TbVolumeOff className='size-4' /> : <TbVolume className='size-4' />}
+        <TbX className='size-3' />
+        <span className='text-[8px] leading-none tabular-nums'>{Math.round(exportPct * 100)}</span>
       </button>
-      <button onClick={onFitToggle} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
-        {fit ? 'Fit' : '1:1'}
-      </button>
-      <button onClick={onClean} className='px-2.5 py-2 rounded-lg border border-zinc-200 text-[11px] leading-none cursor-pointer'>
-        Clean (H)
-      </button>
-      {exporting ? (
-        <button
-          onClick={onCancelExport}
-          className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none tabular-nums cursor-pointer'
-          title='Cancel export'
-        >
-          <TbX className='size-3.5' />
-          {Math.round(exportPct * 100)}%
-        </button>
-      ) : (
-        <button
-          onClick={onExport}
-          disabled={!canExport}
-          className='flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-900 text-white text-[11px] leading-none cursor-pointer disabled:opacity-40'
-          title={`Render ${stageW}x${stageH} @ 60fps MP4`}
-        >
-          <TbDownload className='size-3.5' />
-          MP4
-        </button>
-      )}
-      <Link
-        to='/'
-        className={`flex-center size-9 rounded-xl border border-zinc-200 ${exporting ? 'pointer-events-none opacity-40' : ''}`}
+    ) : (
+      <button
+        onClick={onExport}
+        disabled={!canExport}
+        className={`${ICON} ${SOLID} disabled:opacity-40`}
+        title={`Render ${stageW}x${stageH} @ 60fps MP4`}
       >
-        <TbSmartHome className='size-4' />
-      </Link>
-    </motion.div>
-    <p className='fixed top-4 left-1/2 -translate-x-1/2 z-[200] text-[11px] text-zinc-500'>
-      {scenes[sceneIndex]?.name ?? 'Loop'} — space play/pause · ←/→ step · 1-{scenes.length} scenes · F fit · M mute · H clean
-    </p>
-  </>
+        <TbDownload className='size-4' />
+      </button>
+    )}
+    {reels.length > 1 && (
+      <select
+        value={reelId}
+        onChange={(e) => onReel(e.target.value)}
+        disabled={exporting}
+        className='w-8 rounded-[9px] border border-zinc-200 px-1 py-1.5 text-[10px] cursor-pointer disabled:opacity-40 shrink-0'
+        title='Switch reel'
+      >
+        {reels.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+      </select>
+    )}
+  </MotionDock>
 )
 
 export default MotionControls
