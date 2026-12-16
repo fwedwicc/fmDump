@@ -215,7 +215,6 @@ const MotionUI = () => {
           sceneIndex={sceneIndex}
           muted={muted}
           onMuteToggle={() => setMuted((m) => !m)}
-          onClean={() => setClean(true)}
           exporting={exporting}
           exportPct={exportPct}
           canExport={ready}
