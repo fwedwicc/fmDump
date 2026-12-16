@@ -1,23 +1,26 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { motion, animate, useMotionValue } from 'framer-motion'
-
-/* ------------------------------------------------------------------
-   MotionDock
-   A messenger-bubble shell: drag it anywhere, let go, and it flies to
-   whichever screen edge it was heading for. Position is driven entirely by
-   two motion values on a fixed top-left box, so x/y read as plain viewport
-   coordinates and the snap is one spring per axis.
-   ------------------------------------------------------------------ */
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motion, useMotionValue, useSpring } from 'framer-motion'
+import { DockContext } from './dockContext.js'
 
 const MARGIN = 16
-// Release velocity counts for this many seconds of travel when picking a side,
-// so a quick flick lands on the far edge instead of the nearer one.
 const THROW = 0.09
-const FLICK = 2000 // px/s, the fastest release still read as a throw
-const SNAP = { type: 'spring', stiffness: 520, damping: 42, mass: 0.9 }
+const FLICK = 2000
+const LAG = { stiffness: 400, damping: 42, mass: 1, restDelta: 0.001 }
 const STORE = 'motion-dock'
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
+
+export const DockHandle = ({ className = '' }) => {
+  const { start } = useContext(DockContext)
+  return (
+    <span
+      onPointerDown={start}
+      className={`flex w-full shrink-0 cursor-grab touch-none justify-center py-1 active:cursor-grabbing ${className}`}
+    >
+      <span className='h-1 w-5 rounded-full bg-neutral-600' />
+    </span>
+  )
+}
 
 const readPlace = () => {
   try {
@@ -29,12 +32,14 @@ const readPlace = () => {
 const MotionDock = ({ children, className = '' }) => {
   const ref = useRef(null)
   const placeRef = useRef(readPlace())
+  const grab = useRef(null)
   const x = useMotionValue(0)
   const y = useMotionValue(0)
-  const [cons, setCons] = useState({ left: MARGIN, right: MARGIN, top: MARGIN, bottom: MARGIN })
+  const sx = useSpring(x, LAG)
+  const sy = useSpring(y, LAG)
+  const [side, setSide] = useState(placeRef.current.side)
+  const [dragging, setDragging] = useState(false)
 
-  /* offsetWidth/Height, not the bounding rect: whileDrag scales the node and a
-     measured rect would feed that scale back into the constraints. */
   const measure = useCallback(() => {
     const el = ref.current
     if (!el) return null
@@ -50,84 +55,87 @@ const MotionDock = ({ children, className = '' }) => {
     }
   }, [])
 
-  const place = useCallback((side, yWanted, animated = true) => {
+  const park = useCallback((next, yWanted, instant = false) => {
     const m = measure()
     if (!m) return
-    const tx = side === 'left' ? m.minX : m.maxX
+    const tx = next === 'left' ? m.minX : m.maxX
     const ty = clamp(yWanted, m.minY, m.maxY)
-    placeRef.current = { side, yr: m.maxY > m.minY ? (ty - m.minY) / (m.maxY - m.minY) : 0.5 }
+    setSide(next)
+    placeRef.current = { side: next, yr: m.maxY > m.minY ? (ty - m.minY) / (m.maxY - m.minY) : 0.5 }
     try { localStorage.setItem(STORE, JSON.stringify(placeRef.current)) } catch { /* private mode */ }
-    setCons({ left: m.minX, right: m.maxX, top: m.minY, bottom: m.maxY })
-    if (animated) {
-      animate(x, tx, SNAP)
-      animate(y, ty, SNAP)
-    } else {
-      x.set(tx)
-      y.set(ty)
-    }
-  }, [measure, x, y])
+    x.set(tx)
+    y.set(ty)
+    if (instant) { sx.jump(tx); sy.jump(ty) }
+  }, [measure, x, y, sx, sy])
 
-  // Park it on the stored edge before the first paint, so it never flashes at 0,0.
-  useLayoutEffect(() => {
+  const reflow = useCallback((instant = true) => {
     const m = measure()
     if (!m) return
-    const { side, yr } = placeRef.current
-    place(side, m.minY + (m.maxY - m.minY) * yr, false)
-  }, [measure, place])
+    const { side: saved, yr } = placeRef.current
+    park(saved, m.minY + (m.maxY - m.minY) * yr, instant)
+  }, [measure, park])
 
-  /* The rail grows as the reel reports its scenes, and the viewport moves under
-     it on resize. Both re-park it on the same edge at the same relative height. */
+  useLayoutEffect(() => { reflow() }, [reflow])
+
   useEffect(() => {
-    const reflow = () => {
-      const m = measure()
-      if (!m) return
-      const { side, yr } = placeRef.current
-      place(side, m.minY + (m.maxY - m.minY) * yr, false)
-    }
-    window.addEventListener('resize', reflow)
-    const ro = new ResizeObserver(reflow)
+    const onReflow = () => reflow()
+    window.addEventListener('resize', onReflow)
+    const ro = new ResizeObserver(onReflow)
     if (ref.current) ro.observe(ref.current)
     return () => {
-      window.removeEventListener('resize', reflow)
+      window.removeEventListener('resize', onReflow)
       ro.disconnect()
     }
-  }, [measure, place])
+  }, [reflow])
 
-  const onDragEnd = useCallback((_e, info) => {
-    const m = measure()
-    if (!m) return
-    /* A hand flick tops out near 2000px/s; a trackpad flick or a synthetic
-       event can report ten times that, and unclamped the throw term would
-       decide the side on its own, wherever the panel was let go. */
-    const vx = clamp(info.velocity.x, -FLICK, FLICK)
-    const vy = clamp(info.velocity.y, -FLICK, FLICK)
-    const side = x.get() + m.w / 2 + vx * THROW > window.innerWidth / 2 ? 'right' : 'left'
-    place(side, y.get() + vy * THROW)
-  }, [measure, place, x, y])
+  const start = useCallback((e) => {
+    e.preventDefault()
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    grab.current = { id: e.pointerId, dx: e.clientX - x.get(), dy: e.clientY - y.get(), el: e.currentTarget }
+    setDragging(true)
+  }, [x, y])
 
-  /* Framer listens for pointerdown on the shell. Swallowing the bubble from any
-     real control keeps a slider drag or a select from towing the whole dock —
-     the gaps and the grip still start a drag. */
-  const guard = useCallback((e) => {
-    if (e.target.closest('button, input, select, a, [data-no-drag]')) e.stopPropagation()
-  }, [])
+  useEffect(() => {
+    if (!dragging) return
+    const move = (e) => {
+      const g = grab.current
+      const m = measure()
+      if (!g || !m || e.pointerId !== g.id) return
+      x.set(clamp(e.clientX - g.dx, m.minX, m.maxX))
+      y.set(clamp(e.clientY - g.dy, m.minY, m.maxY))
+    }
+    const end = (e) => {
+      const g = grab.current
+      if (!g || e.pointerId !== g.id) return
+      g.el.releasePointerCapture?.(g.id)
+      grab.current = null
+      setDragging(false)
+      const m = measure()
+      if (!m) return
+      const vx = clamp(x.getVelocity(), -FLICK, FLICK)
+      const vy = clamp(y.getVelocity(), -FLICK, FLICK)
+      park(x.get() + m.w / 2 + vx * THROW > window.innerWidth / 2 ? 'right' : 'left', y.get() + vy * THROW)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+  }, [dragging, measure, park, x, y])
 
   return (
     <motion.div
       ref={ref}
-      drag
-      dragMomentum={false}
-      dragElastic={0.12}
-      dragConstraints={cons}
-      onDragEnd={onDragEnd}
-      whileDrag={{ scale: 1.04 }}
       initial={{ opacity: 0, scale: 0.94 }}
-      animate={{ opacity: 1, scale: 1 }}
+      animate={{ opacity: 1, scale: dragging ? 1.03 : 1 }}
       transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-      style={{ x, y, top: 0, left: 0, willChange: 'transform' }}
-      className={`fixed z-[200] cursor-grab touch-none select-none active:cursor-grabbing ${className}`}
+      style={{ x: sx, y: sy, top: 0, left: 0, willChange: 'transform' }}
+      className={`fixed z-[200] select-none ${className}`}
     >
-      <div onPointerDown={guard} className='contents'>{children}</div>
+      <DockContext.Provider value={{ side, start }}>{children}</DockContext.Provider>
     </motion.div>
   )
 }
