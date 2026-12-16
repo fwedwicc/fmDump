@@ -14,6 +14,13 @@
   font-style: normal;
 }
 
+.poppins-font {
+  font-family: "Poppins", sans-serif;
+  font-optical-sizing: auto;
+  font-weight: auto;
+  font-style: normal;
+}
+
 /* for 007 */
 .montecarlo-font {
   font-family: "MonteCarlo", cursive;
@@ -163,5 +170,3 @@
   font-weight: auto;
   font-style: normal;
 }
-/* The reel-only rules that used to sit here now live in
-   components/motion/motion.css. */

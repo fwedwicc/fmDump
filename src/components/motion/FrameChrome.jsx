@@ -3,27 +3,12 @@ import BookmarkFill from '../../assets/motion/bookmark-fill.svg'
 import FmDark from '../../assets/motion/fm-dark.png'
 import FmLight from '../../assets/motion/fm-light.png'
 
-/* Header mark and footer, lifted from the Figma frame (node 1373:525) at the
-   values the file carries — positions, radii, the two translucent fills, both
-   shadows, and the Inter weights.
-
-   In the design the three pieces slide in from off-frame: the credit card from
-   the left, the bookmark from the right, the mark from above. The two footer
-   cards take a less bouncy spring than the mark, so they get their own
-   progress value rather than sharing one. */
-
 const FOOTER_LEFT = 60
 const FOOTER_TOP = 1786
 const FOOTER_W = 960
 
-// Off-frame start offsets, straight from the keyframe tracks
 const CHROME_FROM = { credit: -311, save: 263, mark: -91 }
 
-/* Figma's 1px stroke is INSIDE the shape: it paints over the fill and does not
-   change the box. A CSS `border` would add 2px to both axes and shove the 12px
-   padding inward by 1px, so the card measured 76px tall against the file's 74
-   and the logo tile sat a pixel down and right. `outline` with a negative
-   offset draws the same line, follows the radius, and costs no layout. */
 const CARD = {
   background: '#ffffff80',
   outline: '1px solid #f5f5f5b3',
@@ -36,7 +21,7 @@ const FrameChrome = ({ enter = 1, footerEnter = enter, label = '007 - GARDENING 
 
   return (
     <div className='pointer-events-none absolute inset-0 z-[90]'>
-      {/* Header mark — 30px, centred, 3.13% down the 1920 frame */}
+      {/* Header */}
       <div
         className='absolute left-1/2'
         style={{ top: 60, marginLeft: -15, transform: `translateY(${at(CHROME_FROM.mark, enter)}px)` }}

@@ -3,13 +3,6 @@ import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { TbSmartHome, TbPlayerPlayFilled, TbPlayerPauseFilled, TbRefresh, TbDownload, TbX, TbVolume, TbVolumeOff } from "react-icons/tb"
 
-/* The editor controls — not part of the frame. The reel knows nothing about
-   these: everything here drives the player's clock, which is the same clock
-   the picture and the MP4 export are sampled from.
-
-   Rendered by the page only when it is not in clean mode, so hiding them for a
-   screen capture unmounts them rather than fading them out. */
-
 const SPEEDS = [0.25, 0.5, 1, 1.5]
 
 const MotionControls = ({

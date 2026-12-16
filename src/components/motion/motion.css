@@ -2,7 +2,6 @@
    motion page rather than by the barrel, so it is in the module graph whether
    or not a reel happens to import its shared components through the barrel. */
 
-/* Typing caret for the swarm rebuild */
 .swarm-caret {
   display: inline-block;
   width: 1.5px;
@@ -19,7 +18,6 @@
   }
 }
 
-/* Figma text-box trimming, used by the cursor name tags and the outro */
 .text-box-trim {
   text-box-trim: trim-both;
   text-box-edge: cap alphabetic;

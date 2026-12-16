@@ -6,23 +6,6 @@ import { renderCueTrack } from '../components/motion/swarmAudio'
 import { exportMp4, downloadBlob } from '../components/motion/exportMp4'
 import '../components/motion/motion.css'
 
-/* ------------------------------------------------------------------
-   The reel player. One route for every reel, the way /view/:id serves
-   every dump.
-
-   This page owns the clock, the editor controls and the MP4 export; the reel
-   it is handed owns the picture. The two meet at `t`: the page advances it,
-   the reel renders a frame from it, and nothing in a reel reads the wall
-   clock — which is what lets the whole thing scrub, pause, loop and be
-   stepped frame by frame by the exporter.
-
-   The reel reports its own scene table, its length and its cue list back up
-   through `onTimeline`. None of that exists until the reel has measured
-   itself, so until `ready` the clock is held at 0 rather than running
-   against a placeholder length.
------------------------------------------------------------------- */
-
-// Stable identity, so the bail-out in onTimeline below has something to match.
 const EMPTY_TIMELINE = { scenes: [], total: 0, cues: [], ready: false }
 
 const MotionUI = () => {
@@ -198,7 +181,7 @@ const MotionUI = () => {
 
   return (
     <section className='relative h-screen w-full overflow-hidden flex flex-col items-center justify-center bg-zinc-300/60'>
-      {/* ------------------------ STAGE ------------------------ */}
+      {/* Stage */}
       <div
         ref={stageRef}
         style={{
@@ -220,8 +203,7 @@ const MotionUI = () => {
           onTimeline={onTimeline}
         />
       </div>
-
-      {/* ------------------------ EDITOR CONTROLS (not part of the frame) ------------------------ */}
+      {/* Controls */}
       {!clean && (
         <MotionControls
           playing={playing}
