@@ -140,7 +140,7 @@ const TextPart = ({ k, text, typed, typing, revealed, className = '', children }
   const on = revealed.has(k)
   const live = typing.has(k)
   return (
-    <span data-k={k} className={`relative inline-block ${className}`}>
+    <span data-k={k} className={`relative inline-block whitespace-pre ${className}`}>
       <span className='invisible'>{children || text}</span>
       {!on && n > 0 && (
         <span className='absolute left-0 top-0 whitespace-pre'>
@@ -164,6 +164,10 @@ const TextPart = ({ k, text, typed, typing, revealed, className = '', children }
 `Part` fades a box in once a cursor has finished it. `TextPart` renders the full string
 invisibly to hold the box open — so layout never shifts and the measuring pass stays valid —
 and draws the characters typed so far on top with a caret.
+
+`whitespace-pre` belongs on the `TextPart` root, not only on the two absolute layers. The
+invisible placeholder and the visible copies have to agree on how many lines they occupy;
+see the wrap trap in §4.4 for what happens when they do not.
 
 Inside the component, define the two shorthands and export memoized:
 
@@ -234,6 +238,51 @@ skeleton's own span as the flex item and put the `TextPart` inside it:
 <span className='flex flex-col text-center pt-[5px]'>
   <span className='font-semibold text-[11px] leading-none'>{T('dateDay', '14')}</span>
   <span className='text-[9px] font-thin leading-none'>{T('dateDow', 'Mon')}</span>
+</span>
+```
+
+**Every layer of a `TextPart` must wrap the same way.** An `inline-block` takes its baseline
+from its *last* line box. The invisible placeholder sets the box size; the two visible layers
+are pinned `left-0 top-0`. If the placeholder wraps and the visible copy does not, the box's
+baseline drops to the placeholder's second line while the visible text stays on the first, and
+the string renders a full line-height above where it belongs. In `001` this put
+`7 days ago` ~14px above `Apple`:
+
+```jsx
+<span className='text-base font-medium'>
+  {T('company', 'Apple')} <span className='text-[11px] font-thin'>{T('posted', '7 days ago')}</span>
+</span>
+```
+
+`whitespace-pre` on the `TextPart` root fixes it for every layer at once, because
+`white-space` inherits. Keep it there and never remove it.
+
+This is the one trap the preview will not show you. The export rasterises each frame through
+a `foreignObject` (§6.7, `exportMp4.js`), and the width a string resolves against there is not
+always the width it had on screen — so a string that fits on one line in the player can wrap
+in the MP4 and nowhere else. Any multi-word `T(...)` is exposed. Check the export, not just
+the preview.
+
+**A fixed-size `Part` has to be budgeted by hand.** `size-*` and `h-*` do not grow for their
+contents; `overflow-hidden` then eats the padding instead of revealing the problem, so the box
+looks cramped rather than broken. Add the children up before trusting it.
+
+The trap in the arithmetic: an arbitrary `text-[9px]` sets *font-size only*. Line-height still
+comes from the parent, so a 9px string occupies roughly 13.5px, not 9px. Only `leading-none`
+(or `text-[9px]/none`) makes the line box equal the font size.
+
+`001`'s date chip is `size-12`, 48px, and the first pass came to 46.5px — band
+`py-[3.5px]` + 13.5 + 1px rule, then `pt-[5px]` + 11 + 9 — leaving 1.5px for the whole lower
+half. Trimming the padding and the two type sizes brought it to about 41px and gave the
+digits room:
+
+```jsx
+<Part k='monthBand' revealed={revealed} className='border-b border-neutral-400 w-full text-[9px] py-[3px] text-center'>
+  {T('txtMonth', 'JAN')}
+</Part>
+<span className='flex flex-col text-center pt-[2.75px]'>
+  <span className='font-semibold text-[10px] leading-none'>{T('dateDay', '14')}</span>
+  <span className='text-[8px] font-thin leading-none'>{T('dateDow', 'Mon')}</span>
 </span>
 ```
 
@@ -536,6 +585,10 @@ Run all of these before calling a reel done.
    every file using `motion.div` and which `007` reports too.
 7. **Build.** `npx vite build` succeeds.
 8. **Export.** Hit the download button in the dock and confirm the MP4 plays with audio.
+9. **Export typography.** Scrub the MP4 through scene 1 and compare it against the preview at
+   the same moment. The export rasterises through a `foreignObject`, so text can wrap there
+   and only there — a string one line-height out of place is the signature. Read every
+   multi-word string in the file, not just the headline.
 
 ### Player shortcuts
 
@@ -601,6 +654,8 @@ carries the mix that was tuned in the preview.
 | Text sits at the wrong size or the box jumps when it lands | `leading-*` / `text-*` on the `TextPart` instead of its parent |
 | Centred text snaps left while typing | The `TextPart` became a flex item; wrap it in the skeleton's own span |
 | Text renders in the wrong face | It inherited Poppins from a `button`/`span` that became a `div`; route it through `T(...)` |
+| A string sits a line too high, in the MP4 only | Its `TextPart` placeholder wrapped while the visible layer did not; `whitespace-pre` is missing from the `TextPart` root |
+| A fixed-size box looks cramped and its padding is gone | Its children overflow `size-*`/`h-*` and `overflow-hidden` clips them; an arbitrary `text-[Npx]` is ~1.5x N tall unless `leading-none` is on it |
 | A cursor's name tag stays poking into frame | A `HOME` x is not clear of about -155 |
 | The reel shrinks inside the frame | A transform was added to the reel's own root; the stage div is the rasteriser's clone root and cancels its transform there only |
 | Export is silent | No AAC encoder in the browser; the console logs `[export] no AAC encoder` |
@@ -622,5 +677,7 @@ carries the mix that was tuned in the preview.
 [ ] every data-k has exactly one task, no console warnings
 [ ] crew ~= tasks / 9, total length 20-22s
 [ ] four scenes screenshotted and checked
+[ ] every fixed-size Part budgeted: children fit, nothing clipped by overflow-hidden
 [ ] eslint clean, vite build clean, MP4 exports with audio
+[ ] MP4 text checked against the preview, no string a line out of place
 ```

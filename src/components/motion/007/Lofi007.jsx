@@ -44,7 +44,7 @@ const TextPart = ({ k, text, typed, typing, revealed, className = '', children }
     const on = revealed.has(k)
     const live = typing.has(k)
     return (
-        <span data-k={k} className={`relative inline-block ${className}`}>
+        <span data-k={k} className={`relative inline-block whitespace-pre ${className}`}>
             <span className='invisible'>{children || text}</span>
             {!on && n > 0 && (
                 <span className='absolute left-0 top-0 whitespace-pre'>

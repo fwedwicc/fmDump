@@ -26,7 +26,7 @@ const TextPart = ({ k, text, typed, typing, revealed, className = '', children }
   const on = revealed.has(k)
   const live = typing.has(k)
   return (
-    <span data-k={k} className={`relative inline-block ${className}`}>
+    <span data-k={k} className={`relative inline-block whitespace-pre ${className}`}>
       <span className='invisible'>{children || text}</span>
       {!on && n > 0 && (
         <span className='absolute left-0 top-0 whitespace-pre'>
@@ -65,12 +65,12 @@ const Lofi001 = ({ revealed, typed = {}, typing = new Set() }) => {
             {P('iconApple', 'leading-none', <FaApple className='size-8' />)}
           </Part>
           <Part k='dateChip' revealed={revealed} className='flex flex-col size-12 rounded-xl border border-neutral-400 overflow-hidden bg-white'>
-            <Part k='monthBand' revealed={revealed} className='border-b border-neutral-400 w-full text-[9px] py-[3.5px] text-center'>
+            <Part k='monthBand' revealed={revealed} className='border-b border-neutral-400 w-full text-[9px] py-[3px] text-center'>
               {T('txtMonth', 'JAN')}
             </Part>
-            <span className='flex flex-col text-center pt-[5px]'>
-              <span className='font-semibold text-[11px] leading-none'>{T('dateDay', '14')}</span>
-              <span className='text-[9px] font-thin leading-none'>{T('dateDow', 'Mon')}</span>
+            <span className='flex flex-col text-center pt-[2.75px]'>
+              <span className='font-semibold text-[10px] leading-none'>{T('dateDay', '14')}</span>
+              <span className='text-[8px] font-thin leading-none'>{T('dateDow', 'Mon')}</span>
             </span>
           </Part>
         </div>
