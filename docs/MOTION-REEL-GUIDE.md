@@ -530,13 +530,26 @@ Format is `NNN - UPPERCASE LABEL`, matching the `label` in `src/data/index.js`.
 
 ### 6.7 The hi-fi wrapper
 
-Match the UI's own fixed width:
+Match the UI's own fixed width, and pin the text to one line:
 
 ```jsx
-<div className='w-sm'>
+<div className='w-sm whitespace-nowrap'>
   <UI001 />
 </div>
 ```
+
+`whitespace-nowrap` is the hi-fi half of the wrap trap in §4.4 — the lofi is protected by
+`whitespace-pre` on the `TextPart` root, the hi-fi has no such wrapper because it is the
+dump's own markup. The export measures the subtree inside a `foreignObject`, flex items
+there can resolve narrower than they do on screen, and a chip that fits in the player
+shrinks and breaks its label across two lines in the MP4. `001` lost `Hybrid mode` this way.
+
+`white-space` inherits, so the one class on the wrapper covers the whole UI. Put it here and
+not in `src/components/dumps/` — the dump is the source of truth for the standalone page and
+a reel never edits it.
+
+This is safe because every string in a dump is a short single-line label. If a UI ever does
+carry a real paragraph, scope the class to the chips instead of the whole subtree.
 
 ---
 
@@ -585,10 +598,11 @@ Run all of these before calling a reel done.
    every file using `motion.div` and which `007` reports too.
 7. **Build.** `npx vite build` succeeds.
 8. **Export.** Hit the download button in the dock and confirm the MP4 plays with audio.
-9. **Export typography.** Scrub the MP4 through scene 1 and compare it against the preview at
-   the same moment. The export rasterises through a `foreignObject`, so text can wrap there
-   and only there — a string one line-height out of place is the signature. Read every
-   multi-word string in the file, not just the headline.
+9. **Export typography.** Scrub the MP4 through scenes 1 and 2 and compare it against the
+   preview at the same moments. The export rasterises through a `foreignObject`, so text can
+   wrap there and only there — a string one line-height out of place in the lofi, or a label
+   broken over two lines in the hi-fi, are the two signatures. Read every multi-word string
+   in both halves, not just the headline.
 
 ### Player shortcuts
 
@@ -655,6 +669,7 @@ carries the mix that was tuned in the preview.
 | Centred text snaps left while typing | The `TextPart` became a flex item; wrap it in the skeleton's own span |
 | Text renders in the wrong face | It inherited Poppins from a `button`/`span` that became a `div`; route it through `T(...)` |
 | A string sits a line too high, in the MP4 only | Its `TextPart` placeholder wrapped while the visible layer did not; `whitespace-pre` is missing from the `TextPart` root |
+| A hi-fi chip label breaks across two lines, in the MP4 only | The flex row resolved narrower inside the `foreignObject`; `whitespace-nowrap` is missing from the hi-fi wrapper (§6.7) |
 | A fixed-size box looks cramped and its padding is gone | Its children overflow `size-*`/`h-*` and `overflow-hidden` clips them; an arbitrary `text-[Npx]` is ~1.5x N tall unless `leading-none` is on it |
 | A cursor's name tag stays poking into frame | A `HOME` x is not clear of about -155 |
 | The reel shrinks inside the frame | A transform was added to the reel's own root; the stage div is the rasteriser's clone root and cancels its transform there only |
@@ -679,5 +694,6 @@ carries the mix that was tuned in the preview.
 [ ] four scenes screenshotted and checked
 [ ] every fixed-size Part budgeted: children fit, nothing clipped by overflow-hidden
 [ ] eslint clean, vite build clean, MP4 exports with audio
-[ ] MP4 text checked against the preview, no string a line out of place
+[ ] whitespace-nowrap on the hi-fi wrapper, dumps/ untouched
+[ ] MP4 text checked against the preview, no string a line out of place or wrapped
 ```

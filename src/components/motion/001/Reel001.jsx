@@ -321,7 +321,7 @@ const Reel001 = ({ t, playing, muted, exporting, onTimeline }) => {
             filter: `drop-shadow(0 ${mix(6, 40, hifi)}px ${mix(20, 70, hifi)}px rgba(0,0,0,${0.3 * hifi}))`,
           }}
         >
-          <div className='w-sm [&>div]:bg-transparent'>
+          <div className='w-sm whitespace-nowrap [&>div]:bg-transparent'>
             <UI001 />
           </div>
         </div>
