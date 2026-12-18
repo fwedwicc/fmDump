@@ -16,7 +16,7 @@ import {
   integrateSpeed,
 } from '../easing'
 import { useSwarmAudio } from '../swarmAudio'
-import { Stage007 } from './stage'
+import { Stage } from '../stage'
 import { UI007 } from '../../dumps/007'
 
 /* ------------------------------------------------------------------
@@ -37,8 +37,8 @@ import { UI007 } from '../../dumps/007'
    handed `t` and reports its own timeline back up through `onTimeline`.
 ------------------------------------------------------------------ */
 
-// The frame and its dotted ground live in ./stage.js, which the page reads too.
-const { w: STAGE_W, h: STAGE_H } = Stage007
+// The frame and its dotted ground live in ../stage.js, which the page reads too.
+const { w: STAGE_W, h: STAGE_H } = Stage
 
 // Progressive side blur for the montage. See components/motion/SideBlur.jsx.
 const SIDE_BLUR = 34 // px, the strength at the extreme edge

@@ -16,10 +16,10 @@ import {
   integrateSpeed,
 } from '../easing'
 import { useSwarmAudio } from '../swarmAudio'
-import { Stage004 } from './stage'
+import { Stage } from '../stage'
 import { UI004 } from '../../dumps/004'
 
-const { w: STAGE_W, h: STAGE_H } = Stage004
+const { w: STAGE_W, h: STAGE_H } = Stage
 
 const SIDE_BLUR = 34
 const SIDE_LAYERS = [
