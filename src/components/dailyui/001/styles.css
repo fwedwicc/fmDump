@@ -1,0 +1,1625 @@
+/* ------------------------------------------------------------------
+   Frost (Dribbble) — Figma node 1411:1332
+   Pixel-for-pixel translation of the Figma frame (1640 x 1164).
+
+   Conventions used throughout:
+   - Figma strokes are inside strokes and do not take layout space, so no
+     CSS `border` is used. Squircle elements declare `--bw` / `--bc` and
+     squircle.js strokes the squircle path for them; everything else uses an
+     inset shadow.
+   - `data-sq` marks a rounded rectangle that uses iOS corner smoothing.
+     Shapes whose radius already exceeds half the short side (pills, circles)
+     are left as plain `border-radius` because smoothing has no effect there.
+   ------------------------------------------------------------------ */
+
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Instrument+Sans:ital,wdth,wght@0,75..100,400..700;1,75..100,400..700&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+
+/* Stroke + smoothing inputs for squircle.js. Registered so they do NOT inherit —
+   otherwise every nested squircle would pick up its ancestor's stroke. */
+@property --bw {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --bc {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --sq {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+:root {
+  --neutral-50: #fafafa;
+  --neutral-100: #f5f5f5;
+  --neutral-300: #d4d4d4;
+  --neutral-400: #a3a3a3;
+  --neutral-600: #525252;
+  --neutral-800: #262626;
+  --neutral-900: #171717;
+  --neutral-950: #0a0a0a;
+  --zinc-300: #d4d4d8;
+  --zinc-700: #3f3f46;
+  --zinc-800: #27272a;
+  --zinc-900: #18181b;
+  --amber-400: #fbbf24;
+  --orange-400: #fb923c;
+  --green-400: #4ade80;
+  --indigo-400: #818cf8;
+  --red-500: #ef4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: #e4e4e7;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+}
+
+p {
+  margin: 0;
+}
+
+/* ---------------------------- primitives --------------------------- */
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+}
+
+.between {
+  justify-content: space-between;
+}
+
+.center {
+  justify-content: center;
+  align-items: center;
+}
+
+.clip {
+  overflow: hidden;
+}
+
+.rel {
+  position: relative;
+}
+
+/* Figma text boxes are trimmed to cap height / alphabetic baseline. */
+.tb {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+  text-box: trim-both cap alphabetic;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.geist {
+  font-family: 'Geist', sans-serif;
+  font-weight: 400;
+  line-height: normal;
+}
+
+.geist-md {
+  font-family: 'Geist', sans-serif;
+  font-weight: 500;
+  line-height: normal;
+}
+
+.inst {
+  font-family: 'Instrument Sans', sans-serif;
+  font-weight: 600;
+  font-variation-settings: 'wdth' 100;
+  line-height: normal;
+}
+
+.inst-bold {
+  font-family: 'Instrument Sans', sans-serif;
+  font-weight: 700;
+  font-variation-settings: 'wdth' 100;
+  line-height: normal;
+}
+
+/* Figma uses the static Inter cut; pin the optical size so advance widths match. */
+.inter {
+  font-family: 'Inter', sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  line-height: normal;
+  font-optical-sizing: none;
+}
+
+.inter-md {
+  font-family: 'Inter', sans-serif;
+  font-weight: 500;
+  font-style: normal;
+  line-height: normal;
+  font-optical-sizing: none;
+}
+
+/* Stretched asset inside an exact box (Figma exports use preserveAspectRatio: none). */
+.fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.sq-stroke {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* ------------------------------ frame ------------------------------ */
+
+.frame {
+  position: relative;
+  width: 1640px;
+  height: 1164px;
+  flex: none;
+  background: var(--neutral-100);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bg-glow {
+  position: absolute;
+  left: -180px;
+  top: -203px;
+  width: 1247px;
+  height: 957px;
+}
+
+.bg-glow > img {
+  position: absolute;
+  inset: -12.54% -9.62%;
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+
+/* FM logo — five shapes positioned by percentage of the frame, as in Figma. */
+.fm-logo-part {
+  position: absolute;
+  background: var(--neutral-900);
+}
+
+.fm-1 {
+  inset: 2.23% 49.87% 96.22% 49.87%;
+  border-top-left-radius: 700px;
+}
+
+.fm-2 {
+  inset: 3.05% 50.29% 96.22% 49.45%;
+}
+
+.fm-3 {
+  inset: 3.05% 49.45% 96.22% 50.29%;
+}
+
+.fm-rot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.fm-4 {
+  inset: 2.75% 49.45% 96.95% 49.45%;
+}
+
+.fm-5 {
+  inset: 2.23% 49.71% 97.47% 50.13%;
+}
+
+.fm-rot > div {
+  flex: none;
+  width: 100cqh;
+  height: 100cqw;
+  transform: rotate(90deg);
+}
+
+.fm-rot > div > div {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--neutral-900);
+}
+
+.fm-4 > div > div {
+  border-top-left-radius: 700px;
+  border-bottom-left-radius: 700px;
+}
+
+.fm-credit {
+  position: absolute;
+  left: 785px;
+  top: 1121px;
+  font-size: 14px;
+  color: var(--neutral-600);
+  white-space: nowrap;
+}
+
+/* ----------------------------- window ------------------------------ */
+
+.window-shadow,
+.window {
+  position: absolute;
+  left: 100px;
+  top: 70px;
+  width: 1440px;
+  height: 1024px;
+  border-radius: 18px;
+}
+
+/* Figma drop shadow on the container (1411:1976): 16/24/50, #00000047.
+   The filter has to sit on a wrapper: clip-path is applied *after* filter, so a
+   drop-shadow declared on the squircle-clipped element itself is clipped away.
+   The inner shape carries the squircle and casts the shadow through the parent. */
+.window-shadow {
+  filter: drop-shadow(16px 24px 50px rgba(0, 0, 0, 0.2784));
+  pointer-events: none;
+}
+
+.window-shadow > div {
+  width: 100%;
+  height: 100%;
+  background: var(--neutral-900);
+  border-radius: 18px;
+}
+
+.window {
+  background: var(--neutral-900);
+  overflow: hidden;
+}
+
+/* --------------------------- browser bar --------------------------- */
+
+.bar {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 1440px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 15px;
+  background: var(--zinc-900);
+  box-shadow: inset 0 -1px 0 var(--zinc-700);
+  overflow: hidden;
+}
+
+.bar-left {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex: none;
+}
+
+.bar-dots {
+  position: relative;
+  width: 43px;
+  height: 9px;
+  flex: none;
+}
+
+.bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.icon-18 {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.icon-17 {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.icon-14 {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.bar-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.bar-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 138px;
+  height: 24px;
+  padding: 6px;
+  background: var(--zinc-700);
+  border-radius: 6px;
+  flex: none;
+}
+
+.bar-search-empty {
+  width: 1px;
+  height: 1px;
+  background: #fff;
+  opacity: 0;
+  flex: none;
+}
+
+.bar-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.icon-10 {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  flex: none;
+}
+
+.bar-url {
+  font-size: 10px;
+  color: #fff;
+}
+
+.bar-reload {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  overflow: hidden;
+  flex: none;
+}
+
+.bar-reload > div {
+  position: absolute;
+  inset: 16.66% 16.67%;
+}
+
+.bar-reload > div > div {
+  position: absolute;
+  inset: -6.96%;
+}
+
+.bar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  width: 135px;
+  flex: none;
+}
+
+.bar-copy {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  overflow: hidden;
+  flex: none;
+}
+
+.bar-copy > div {
+  position: absolute;
+  inset: 12.5%;
+}
+
+.bar-copy > div > div {
+  position: absolute;
+  inset: -4.71%;
+}
+
+/* --------------------------- app surface --------------------------- */
+
+.content-root {
+  position: absolute;
+  left: -1px;
+  top: 39px;
+  width: 1440px;
+  height: 984px;
+  background: var(--neutral-900);
+  overflow: hidden;
+}
+
+.content-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1440px;
+  height: 984px;
+  background: var(--neutral-900);
+  overflow: hidden;
+}
+
+/* ------------------------ right (calendar) ------------------------- */
+
+.panel {
+  position: absolute;
+  left: 1064px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 364px;
+  height: 960px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  background: #2626263d;
+  border-radius: 24px;
+  overflow-x: clip;
+  overflow-y: auto;
+  scrollbar-width: none;
+  --bw: 1;
+  --bc: var(--zinc-800);
+}
+
+.panel::-webkit-scrollbar {
+  display: none;
+}
+
+.user-card {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: #313131;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: none;
+}
+
+.avatar {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  padding: 2px;
+  border-radius: 100px;
+  box-shadow: inset 0 0 0 2px var(--amber-400);
+  overflow: hidden;
+  flex: none;
+}
+
+.avatar-img {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 46px;
+  box-shadow: inset 0 0 0 1px #1f1e1b, 0 20px 36px 0 #00000008;
+  overflow: hidden;
+}
+
+.avatar-img img {
+  border-radius: 46px;
+}
+
+.user-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 137px;
+  flex: none;
+}
+
+.user-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+}
+
+.user-name {
+  font-size: 18px;
+  color: #fff;
+}
+
+.user-mail {
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--neutral-400);
+  min-width: 100%;
+  word-break: break-word;
+}
+
+.icon-16 {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.icon-ellipsis {
+  position: relative;
+  width: 24px;
+  height: 23px;
+  flex: none;
+}
+
+.calendar-block {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.date-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 159px;
+  flex: none;
+  word-break: break-word;
+}
+
+.date-info h2 {
+  margin: 0;
+  width: 100%;
+  font-size: 18px;
+  color: #fff;
+}
+
+.date-info p {
+  width: 100%;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--neutral-400);
+}
+
+.calendar {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 6px 16px;
+  background: #26262680;
+  border-radius: 22px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: var(--neutral-800);
+}
+
+.month-nav {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 4px;
+}
+
+.month-title {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+  color: #fff;
+}
+
+.month-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.month-button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  background: var(--neutral-800);
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+}
+
+.dates-block {
+  width: 303px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.weekdays-header {
+  width: 100%;
+  flex: none;
+  padding: 10px;
+}
+
+.weekdays {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--neutral-400);
+  white-space: nowrap;
+  word-break: break-word;
+}
+
+.dates {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  column-gap: 8px;
+  row-gap: 5px;
+  height: 196.25px;
+  width: 100%;
+  flex: none;
+}
+
+.date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  justify-self: stretch;
+  padding: 7px 8px;
+  background: var(--neutral-800);
+  border-radius: 100px;
+  overflow: hidden;
+}
+
+.date p {
+  width: 100%;
+  text-align: center;
+  font-size: 14px;
+  color: var(--zinc-300);
+  word-break: break-word;
+}
+
+.date.muted {
+  opacity: 0.4;
+  border-radius: 20px;
+}
+
+.date.today {
+  background: var(--amber-400);
+}
+
+.date.today p {
+  font-family: 'Geist', sans-serif;
+  font-weight: 500;
+  color: var(--neutral-900);
+}
+
+.panel-glow {
+  position: absolute;
+  left: -84.47px;
+  top: -1px;
+  width: 530.944px;
+  height: 615.161px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-glow > div {
+  flex: none;
+  transform: rotate(-158deg) scaleY(-1);
+}
+
+.panel-glow-inner {
+  position: relative;
+  width: 364px;
+  height: 516.406px;
+}
+
+.panel-glow-inner > div {
+  position: absolute;
+  inset: -77.46% -109.89%;
+}
+
+.tasks {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tasks-group {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tasks-time {
+  width: 100%;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--neutral-400);
+  word-break: break-word;
+}
+
+.task-list {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.cal-task {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border-radius: 18px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: #b0abab1f;
+}
+
+.cal-task.filled {
+  background: #262626;
+}
+
+.cal-task-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 0 0;
+  min-width: 1px;
+  position: relative;
+}
+
+.cal-task-icon {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 7px;
+  background: #202020;
+  border-radius: 16px;
+  overflow: hidden;
+  flex: none;
+}
+
+.icon-28 {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.icon-28.clip {
+  overflow: hidden;
+}
+
+.cal-task-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+}
+
+.cal-task-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+}
+
+.cal-task-title p {
+  font-size: 16px;
+  color: #fff;
+}
+
+.cal-task-sub {
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--neutral-400);
+  white-space: nowrap;
+  word-break: break-word;
+}
+
+.dot-12 {
+  width: 12px;
+  height: 12px;
+  border-radius: 8px;
+  flex: none;
+  position: relative;
+}
+
+.time-row {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.time-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  background: var(--neutral-50);
+  border-radius: 6px;
+  flex: none;
+}
+
+/* Figma gives this text box a height of 9; Chrome's cap-height trim lands on
+   8.49, which shortens the row and pushes every task card below it half a pixel
+   off the device grid. */
+.time-chip p {
+  font-size: 12px;
+  height: 9px;
+  color: var(--neutral-900);
+}
+
+.time-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 0;
+  min-width: 1px;
+  height: 1.535px;
+  position: relative;
+}
+
+.time-line > div {
+  flex: none;
+  width: 100%;
+  transform: rotate(-0.33deg);
+}
+
+.time-line > div > div {
+  position: relative;
+  width: 100%;
+  height: 0;
+}
+
+.time-line > div > div > div {
+  position: absolute;
+  inset: -1px 0 0 0;
+}
+
+/* ----------------------------- sidebar ----------------------------- */
+
+.sidebar {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 78px;
+  height: 960px;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--neutral-950);
+  border-radius: 24px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: var(--neutral-800);
+}
+
+.nav-btn {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  border-radius: 18px;
+  overflow: hidden;
+  flex: none;
+}
+
+.nav-btn.amber {
+  background: var(--amber-400);
+}
+
+.nav-btn.dark {
+  background: var(--neutral-800);
+}
+
+.nav-btn.light {
+  background: var(--neutral-50);
+}
+
+.nav-btn.outline {
+  --bw: 1;
+  --bc: var(--neutral-800);
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  width: 60px;
+  flex: none;
+}
+
+.icon-30 {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+.icon-24x23 {
+  position: relative;
+  width: 24px;
+  height: 23px;
+  flex: none;
+}
+
+/* ------------------------------ main ------------------------------- */
+
+.main {
+  position: absolute;
+  left: 102px;
+  top: 12px;
+  width: 950px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36px;
+}
+
+.topbar {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-field {
+  width: 356px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-left: 16px;
+  padding-right: 20px;
+  background: #40404080;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+  --bw: 1;
+  --bc: #52525266;
+}
+
+.icon-20 {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.icon-20.clip {
+  overflow: hidden;
+}
+
+.icon-20 > .inset-125 {
+  position: absolute;
+  inset: 12.5%;
+}
+
+.icon-20 > .inset-125 > div {
+  position: absolute;
+  inset: -5%;
+}
+
+.search-field p {
+  font-size: 16px;
+  color: var(--neutral-400);
+  white-space: nowrap;
+  word-break: break-word;
+}
+
+.topbar-actions {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+}
+
+.icon-btn.dark {
+  background: var(--neutral-800);
+}
+
+.icon-20x19 {
+  position: relative;
+  width: 20px;
+  height: 19px;
+  flex: none;
+}
+
+.icon-20x19.clip {
+  overflow: hidden;
+}
+
+.icon-20x19 > .inset-125 {
+  position: absolute;
+  inset: 12.5%;
+}
+
+.icon-20x19 > .inset-125 > div {
+  position: absolute;
+  inset: -5.26% -5%;
+}
+
+/* Same as .badge: the Figma padding leaves a 0px content box in a 16px dot and
+   clips the digit. Centre the glyph instead. */
+.counter {
+  position: absolute;
+  left: 29px;
+  top: 30px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--red-500);
+  border-radius: 100px;
+}
+
+.counter p {
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  color: var(--neutral-50);
+}
+
+.content {
+  width: 866px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 28px;
+}
+
+/* greeting */
+
+.greet-row {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding-bottom: 6px;
+}
+
+.greet-avatar {
+  position: relative;
+  width: 167px;
+  height: 124px;
+  background: var(--amber-400);
+  border-radius: 28px;
+  overflow: hidden;
+  flex: none;
+}
+
+.greet-avatar > div {
+  position: absolute;
+  left: -6px;
+  top: -67px;
+  width: 175px;
+  height: 247px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.greet-avatar > div > div {
+  flex: none;
+  transform: rotate(180deg) scaleY(-1);
+}
+
+.greet-avatar-img {
+  position: relative;
+  width: 175px;
+  height: 247px;
+}
+
+.greet-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  width: 443px;
+  flex: none;
+  word-break: break-word;
+}
+
+.greet-text .hello,
+.greet-text .desc {
+  width: 427px;
+  font-size: 16px;
+  line-height: 21px;
+  color: var(--neutral-400);
+}
+
+.greet-headline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  flex: none;
+  font-size: 40px;
+  letter-spacing: -0.8px;
+  white-space: nowrap;
+}
+
+.greet-headline p {
+  flex: none;
+  color: #fff;
+}
+
+.greet-headline .count {
+  color: var(--amber-400);
+}
+
+/* section header */
+
+.section {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.section-head {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.section-head.courses {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.section-title {
+  font-size: 28px;
+  letter-spacing: -0.56px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+/* Figma pads this 24px pill 8px/7px and clips it, which shaves the digit on
+   both sides because the glyph is wider than the 8px content box. The pill is a
+   fixed size anyway, so the padding does nothing but clip: drop it and centre
+   the cap-height box of the digit in the circle. */
+.badge {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--neutral-800);
+  border-radius: 100px;
+  flex: none;
+}
+
+.badge p {
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
+  color: var(--zinc-300);
+}
+
+.courses-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: none;
+}
+
+/* tabs */
+
+.nav-row {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 17px;
+  flex: none;
+  --bw: 1;
+  --bc: var(--neutral-800);
+}
+
+.tab {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+}
+
+.tab.active {
+  background: var(--neutral-800);
+}
+
+.tab p {
+  font-size: 16px;
+  color: var(--neutral-50);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.cta {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px;
+  background: var(--amber-400);
+  border-radius: 14px;
+  overflow: hidden;
+  flex: none;
+}
+
+.cta p {
+  font-size: 16px;
+  color: var(--neutral-950);
+  white-space: nowrap;
+}
+
+.icon-18x17 {
+  position: relative;
+  width: 18px;
+  height: 17px;
+  flex: none;
+}
+
+/* board */
+
+.board {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.column {
+  flex: 1 0 0;
+  min-width: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 22px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: var(--neutral-800);
+}
+
+.column-head {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+}
+
+.column-title {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.card {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.card.todo {
+  background: #b0abab0f;
+  --bw: 1;
+  --bc: #b0abab1f;
+}
+
+.card.progress {
+  background: #4a7ede0f;
+  --bw: 1;
+  --bc: #4a7ede1f;
+}
+
+.card.done {
+  background: #4ade800f;
+  --bw: 1;
+  --bc: #22c55e1f;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.card-icon {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 7px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex: none;
+  --bw: 1;
+  --bc: #373737;
+}
+
+.card-title {
+  font-size: 16px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.card-desc {
+  width: 230px;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--neutral-400);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+}
+
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px 3px 3px;
+  background: #181818;
+  border-radius: 20px;
+  flex: none;
+}
+
+.tag p {
+  font-size: 12px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.dot-14 {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 8px;
+  flex: none;
+}
+
+.bg-indigo {
+  background: var(--indigo-400);
+}
+
+.bg-orange {
+  background: var(--orange-400);
+}
+
+.bg-green {
+  background: var(--green-400);
+}
+
+/* courses */
+
+.courses-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, fit-content(100%));
+  gap: 8px;
+  width: 100%;
+  flex: none;
+}
+
+.course {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-self: stretch;
+  background: var(--neutral-800);
+  border-radius: 18px;
+  overflow: hidden;
+  --bw: 1;
+  --bc: #313131;
+}
+
+.course.fixed {
+  height: 144px;
+  flex: none;
+}
+
+.course.stretch {
+  align-self: stretch;
+  flex: none;
+}
+
+.course-media {
+  position: relative;
+  height: 98px;
+  width: 100%;
+  overflow: hidden;
+  flex: none;
+}
+
+.course-media.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.course-info {
+  width: 100%;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.course-code {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 4px;
+  background: #181818;
+  border-radius: 20px;
+  flex: none;
+}
+
+.course-code p {
+  font-size: 14px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.course-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.course-date p {
+  font-size: 16px;
+  color: var(--neutral-400);
+  white-space: nowrap;
+}

@@ -1,0 +1,26 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="15.0263" height="15.2454" viewBox="0 0 15.0263 15.2454" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Mask group">
+<mask id="mask0_0_564" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+<g id="Group">
+<path id="Vector" d="M4.5086 0C6.99861 0 9.0172 2.01943 9.0172 4.51051V6.22467H10.5177C13.0076 6.22467 15.0263 8.24409 15.0263 10.7352C15.0263 13.226 13.0076 15.2454 10.5177 15.2454H0V4.51051C0 2.01931 2.01859 0 4.5086 0Z" fill-rule="evenodd" clip-rule="evenodd" fill="url(#paint0_linear_0_564)"/>
+</g>
+</mask>
+<g mask="url(#mask0_0_564)">
+<g id="Vector_2" filter="url(#filter0_f_0_564)">
+<path d="M8.39566 9.09855C11.9412 9.09855 14.8155 6.23063 14.8155 2.69286C14.8155 -0.844906 11.9412 -3.71283 8.39566 -3.71283C4.85006 -3.71283 1.97579 -0.844906 1.97579 2.69286C1.97579 6.23063 4.85006 9.09855 8.39566 9.09855Z" fill="#FE7B02"/>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_564" x="-2.79781" y="-8.48644" width="22.3869" height="22.3586" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="2.3868" result="effect1_foregroundBlur_0_564"/>
+</filter>
+<linearGradient id="paint0_linear_0_564" x1="5.05661" y1="2.67911" x2="9.61659" y2="15.2463" gradientUnits="userSpaceOnUse">
+<stop offset="0.025" stop-color="#FF8E63"/>
+<stop offset="0.56" stop-color="#FF7EB0"/>
+<stop offset="0.95" stop-color="#4B73FF"/>
+</linearGradient>
+</defs>
+</svg>
